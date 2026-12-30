@@ -40,11 +40,23 @@ object InputValidators {
     private fun isBlockedLiteralHost(host: String): Boolean {
         if (host == "localhost" || host.endsWith(".localhost") || host == "0.0.0.0") return true
         val strippedIpv6 = host.removePrefix("[").removeSuffix("]")
-        if (strippedIpv6 == "::1" || strippedIpv6.startsWith("fe80:") ||
-            strippedIpv6.startsWith("fc") || strippedIpv6.startsWith("fd")
-        ) {
-            return true
+        if (strippedIpv6.contains(':')) {
+            if (strippedIpv6 == "::1" || strippedIpv6 == "::" ||
+                strippedIpv6.startsWith("fe80:") ||
+                strippedIpv6.startsWith("fc") || strippedIpv6.startsWith("fd")
+            ) {
+                return true
+            }
+            if (strippedIpv6.startsWith("::ffff:")) {
+                val mappedIpv4 = strippedIpv6.removePrefix("::ffff:")
+                if (isBlockedIpv4Literal(mappedIpv4)) return true
+            }
+            return false
         }
+        return isBlockedIpv4Literal(host)
+    }
+
+    private fun isBlockedIpv4Literal(host: String): Boolean {
         val octets = host.split('.')
         if (octets.size == 4 && octets.all { it.toIntOrNull() in 0..255 }) {
             val a = octets[0].toInt()

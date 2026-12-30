@@ -34,4 +34,26 @@ class ContentIdentityTest {
         val b = ContentIdentity.computeStableRepoId("https://example.org/repo/index.json")
         assertEquals(a, b)
     }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun blankSourceIdIsRejected() {
+        ContentIdentity.computeStableItemId(ContentType.BOOK, "   ", "ext-1")
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun blankExternalIdIsRejected() {
+        ContentIdentity.computeStableItemId(ContentType.BOOK, "src-1", "")
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun blankManifestUrlIsRejected() {
+        ContentIdentity.computeStableRepoId("   ")
+    }
+
+    @Test
+    fun itemIdUsesLowercaseHexSha256() {
+        val id = ContentIdentity.computeStableItemId(ContentType.BOOK, "src", "item-42")
+        val regex = Regex("^[0-9a-f]{64}$")
+        org.junit.Assert.assertTrue("Expected 64-char lowercase hex SHA-256, got: $id", regex.matches(id))
+    }
 }
