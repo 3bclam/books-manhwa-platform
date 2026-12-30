@@ -1,0 +1,191 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">الكتب والمانهوا</string>
+    <string name="phase_badge">المرحلة ١ · الأساس</string>
+
+    <!-- Main Navigation -->
+    <string name="nav_home">الرئيسية</string>
+    <string name="nav_discover">استكشاف</string>
+    <string name="nav_library">المكتبة</string>
+    <string name="nav_downloads">التنزيلات</string>
+    <string name="nav_settings">الإعدادات</string>
+
+    <!-- Shared Actions -->
+    <string name="action_cancel">إلغاء</string>
+    <string name="action_save">حفظ</string>
+    <string name="action_add">إضافة</string>
+    <string name="action_delete">حذف</string>
+    <string name="action_remove">إزالة</string>
+    <string name="action_retry">إعادة المحاولة</string>
+    <string name="action_clear_all">مسح الكل</string>
+    <string name="action_back">رجوع</string>
+    <string name="action_open_extensions">إدارة الإضافات</string>
+    <string name="action_open_repositories">إدارة المستودعات</string>
+    <string name="action_browse_discover">فتح الاستكشاف</string>
+
+    <!-- Categories & Filters -->
+    <string name="category_all">الكل</string>
+    <string name="category_books">الكتب</string>
+    <string name="category_manga">المانجا</string>
+    <string name="category_manhwa">المانهوا</string>
+    <string name="filter_favorites">المفضلة</string>
+    <string name="filter_reading">قيد القراءة</string>
+    <string name="filter_completed">مكتمل</string>
+    <string name="filter_collections">المجموعات</string>
+    <string name="filter_language">اللغة</string>
+    <string name="filter_source">المصدر</string>
+    <string name="filter_genre">التصنيف</string>
+    <string name="filter_sort">الترتيب</string>
+    <string name="sort_recent">الأحدث</string>
+    <string name="sort_title_asc">العنوان أ–ي</string>
+    <string name="sort_title_desc">العنوان ي–أ</string>
+    <string name="sort_updated">آخر تحديث</string>
+    <string name="lang_all">جميع اللغات</string>
+    <string name="lang_en">الإنجليزية</string>
+    <string name="lang_ar">العربية</string>
+    <string name="lang_system">افتراضي النظام</string>
+
+    <!-- Home Screen -->
+    <string name="home_subtitle">تجربة قراءة هادئة للكتب والمانجا والمانهوا</string>
+    <string name="home_search_hint">ابحث في الكتب أو المانجا أو المانهوا…</string>
+    <string name="home_section_continue">متابعة القراءة</string>
+    <string name="home_section_recent">أُضيف مؤخرًا</string>
+    <string name="home_section_recommended_books">كتب مقترحة</string>
+    <string name="home_section_popular_manhwa">مانهوا شائعة</string>
+    <string name="home_section_updated_series">سلاسل محدثة مؤخرًا</string>
+    <string name="home_section_categories">التصنيفات</string>
+    <string name="home_empty_continue_title">لا يوجد نشاط قراءة بعد</string>
+    <string name="home_empty_continue_msg">سيظهر تقدم القراءة هنا عند فتح كتاب أو ملف EPUB أو PDF أو سلسلة.</string>
+    <string name="home_empty_recent_title">المكتبة فارغة</string>
+    <string name="home_empty_recent_msg">ستظهر العناصر المضافة من الملفات المحلية أو الإضافات المصرح بها هنا.</string>
+    <string name="home_empty_sources_title">لا توجد مصادر متصلة</string>
+    <string name="home_empty_sources_msg">لا يعرض التطبيق إحصائيات أو توصيات وهمية. اتصل بمستودع مصرح به في المرحلة ٢ لعرض المحتوى.</string>
+    <string name="home_empty_updates_title">لا توجد تحديثات للسلاسل</string>
+    <string name="home_empty_updates_msg">أضف سلاسل من الإضافات المفعلة لمتابعة الفصول الجديدة.</string>
+
+    <!-- Discover Screen -->
+    <string name="discover_title">استكشاف</string>
+    <string name="discover_search_placeholder">ابحث عبر المصادر المفعلة…</string>
+    <string name="discover_search_action">بحث</string>
+    <string name="discover_history_title">سجل البحث</string>
+    <string name="discover_no_extensions_title">لا توجد إضافات متوافقة مفعلة</string>
+    <string name="discover_no_extensions_msg">يعمل البحث الموحد بشكل متزامن عبر الإضافات الموقعة والمفعلة. سيصل البحث الشبكي والإضافة النموذجية القانونية في المرحلتين ٢–٣.</string>
+    <string name="discover_query_saved">تم حفظ البحث محليًا: «%1$s»</string>
+    <string name="discover_filters_title">عوامل التصفية النشطة</string>
+    <string name="discover_no_sources">لا توجد مصادر مثبتة</string>
+    <string name="discover_no_genres">تظهر التصنيفات من المصادر المتصلة</string>
+
+    <!-- Library Screen -->
+    <string name="library_title">المكتبة</string>
+    <string name="library_empty_title">لا توجد عناصر في هذا القسم بعد</string>
+    <string name="library_empty_msg">احفظ الكتب والمانجا والمانهوا المصرح بها لتنظيمها في المفضلة والمجموعات.</string>
+    <string name="library_new_collection">مجموعة جديدة</string>
+    <string name="library_collection_name_hint">اسم المجموعة</string>
+    <string name="library_collections_empty_title">لا توجد مجموعات مخصصة</string>
+    <string name="library_collections_empty_msg">أنشئ مجموعات لتصنيف الكتب والمانجا والمانهوا حسب الموضوع أو قائمة القراءة.</string>
+    <string name="library_delete_collection_title">حذف المجموعة؟</string>
+    <string name="library_delete_collection_msg">هل تريد إزالة «%1$s»؟ ستبقى العناصر داخل مكتبتك.</string>
+    <string name="progress_percent">تمت قراءة %1$d%%</string>
+
+    <!-- Downloads Screen -->
+    <string name="downloads_title">التنزيلات</string>
+    <string name="downloads_tab_active">نشط</string>
+    <string name="downloads_tab_queued">بالانتظار</string>
+    <string name="downloads_tab_completed">مكتمل</string>
+    <string name="downloads_tab_failed">فاشل</string>
+    <string name="downloads_storage_title">مساحة الجهاز والتطبيق</string>
+    <string name="downloads_storage_app">ملفات التطبيق دون اتصال: %1$s</string>
+    <string name="downloads_storage_free">المساحة المتاحة على الجهاز: %1$s</string>
+    <string name="downloads_empty_title">لا توجد تنزيلات في هذه القائمة</string>
+    <string name="downloads_empty_msg">ستُدار تنزيلات الفصول والكتب المصرح بها عبر WorkManager في المرحلة ٦.</string>
+
+    <!-- Settings Screen -->
+    <string name="settings_title">الإعدادات</string>
+    <string name="settings_group_appearance">المظهر</string>
+    <string name="settings_theme_title">السمة</string>
+    <string name="theme_system">النظام</string>
+    <string name="theme_light">فاتح دافئ</string>
+    <string name="theme_dark">داكن هادئ</string>
+    <string name="theme_amoled">أسود AMOLED</string>
+    <string name="settings_dynamic_color">الألوان الديناميكية (أندرويد ١٢+)</string>
+    <string name="settings_dynamic_color_desc">ملاءمة الألوان مع خلفية الجهاز</string>
+
+    <string name="settings_group_language">اللغة</string>
+    <string name="settings_language_title">لغة التطبيق</string>
+    <string name="settings_language_desc">تبديل فوري بين العربية (من اليمين لليسار) والإنجليزية</string>
+
+    <string name="settings_group_reading">إعدادات القراءة</string>
+    <string name="settings_epub_font_size">حجم خط الكتب الافتراضي (%1$d sp)</string>
+    <string name="settings_epub_line_height">تباعد الأسطر الافتراضي (%1$.2f×)</string>
+    <string name="settings_comic_direction">وضع قراءة المانجا والمانهوا</string>
+    <string name="dir_vertical">تمرير عمودي</string>
+    <string name="dir_rtl">صفحات من اليمين لليسار</string>
+    <string name="dir_ltr">صفحات من اليسار لليمين</string>
+
+    <string name="settings_group_sources">المستودعات والإضافات</string>
+    <string name="settings_repositories_title">إدارة المستودعات</string>
+    <string name="settings_repositories_desc">إدارة المستودعات الرسمية والخارجية عبر HTTPS</string>
+    <string name="settings_extensions_title">إدارة الإضافات</string>
+    <string name="settings_extensions_desc">مراجعة الإضافات المعزولة وصلاحياتها</string>
+    <string name="settings_auto_update_ext">تحديث الإضافات المتوافقة تلقائيًا</string>
+    <string name="settings_auto_update_ext_desc">يتوقف دائمًا إذا طلب التحديث صلاحيات جديدة</string>
+
+    <string name="settings_group_downloads">إعدادات التنزيل</string>
+    <string name="settings_wifi_only">التنزيل عبر Wi-Fi فقط</string>
+    <string name="settings_wifi_only_desc">منع التنزيلات في الخلفية عبر بيانات الجوال</string>
+
+    <string name="settings_group_privacy">الخصوصية</string>
+    <string name="settings_privacy_note">بدون أدوات تتبع أو إحصائيات. سجل البحث وتقدم القراءة يبقيان محليًا على جهازك.</string>
+    <string name="settings_clear_history">مسح سجل البحث</string>
+    <string name="settings_clear_history_confirm_title">مسح جميع عمليات البحث؟</string>
+    <string name="settings_clear_history_confirm_msg">سيؤدي ذلك إلى حذف جميع الاستعلامات المحفوظة محليًا.</string>
+    <string name="settings_history_cleared">تم مسح سجل البحث</string>
+
+    <string name="settings_group_about">حول التطبيق</string>
+    <string name="settings_about_version">الإصدار %1$s (البناء %2$d)</string>
+    <string name="settings_about_desc">منصة قراءة معيارية. تنفذ المرحلة ١ الأساس وقاعدة بيانات Room وDataStore والسمات والتنقل ودعم العربية والإنجليزية. تأتي المحركات والإضافات في المراحل ٢–٦.</string>
+
+    <!-- Repositories & Extensions Screens -->
+    <string name="repos_title">إدارة المستودعات</string>
+    <string name="repos_add">إضافة مستودع</string>
+    <string name="repos_name_hint">اسم المستودع</string>
+    <string name="repos_url_hint">رابط الفهرس (https://…)</string>
+    <string name="repos_warning">المستودعات الخارجية غير مدققة من مالك المنصة. جلب الفهارس والتحقق من توقيع Ed25519 سيُفعلان في المرحلة ٢.</string>
+    <string name="repos_empty_title">لا توجد مستودعات مسجلة</string>
+    <string name="repos_empty_msg">أضف مستودع HTTPS محليًا لتحضير إعداداته. المزامنة الشبكية تبدأ في المرحلة ٢.</string>
+    <string name="repos_tier_official">رسمي</string>
+    <string name="repos_tier_external">خارجي</string>
+    <string name="repos_health_unknown">غير موثق (بانتظار مزامنة المرحلة ٢)</string>
+    <string name="repos_delete_title">إزالة المستودع؟</string>
+    <string name="repos_delete_msg">هل تريد إزالة «%1$s» من الإعدادات المحلية؟</string>
+
+    <string name="extensions_title">إدارة الإضافات</string>
+    <string name="extensions_security_banner">تعمل الإضافات داخل بيئة معزولة مع قائمة نطاقات مسموحة وتحقق من التوقيع الرقمي. تشغيل ملفات .dex العشوائية محظور تمامًا.</string>
+    <string name="extensions_empty_title">لا توجد إضافات مثبتة</string>
+    <string name="extensions_empty_msg">بيئة تشغيل الإضافات المعزولة والإضافة النموذجية القانونية مقررتان للمرحلتين ٢–٣.</string>
+
+    <plurals name="collection_item_count">
+        <item quantity="zero">لا توجد عناصر</item>
+        <item quantity="one">عنصر واحد</item>
+        <item quantity="two">عنصران</item>
+        <item quantity="few">%1$d عناصر</item>
+        <item quantity="many">%1$d عنصرًا</item>
+        <item quantity="other">%1$d عنصر</item>
+    </plurals>
+    <plurals name="repo_count">
+        <item quantity="zero">لا توجد مستودعات</item>
+        <item quantity="one">مستودع واحد</item>
+        <item quantity="two">مستودعان</item>
+        <item quantity="few">%1$d مستودعات</item>
+        <item quantity="many">%1$d مستودعًا</item>
+        <item quantity="other">%1$d مستودع</item>
+    </plurals>
+    <plurals name="extension_count">
+        <item quantity="zero">لا توجد إضافات</item>
+        <item quantity="one">إضافة واحدة</item>
+        <item quantity="two">إضافتان</item>
+        <item quantity="few">%1$d إضافات</item>
+        <item quantity="many">%1$d إضافة</item>
+        <item quantity="other">%1$d إضافة</item>
+    </plurals>
+</resources>

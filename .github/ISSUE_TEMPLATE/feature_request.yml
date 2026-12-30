@@ -1,0 +1,33 @@
+name: Feature Request
+description: Propose a new reader, catalog, or platform feature
+title: "[FEAT]: "
+labels: ["enhancement", "triage"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem or User Need
+    validations:
+      required: true
+  - type: dropdown
+    id: format_area
+    attributes:
+      label: Content / Area
+      options:
+        - Online Books
+        - EPUB Reader
+        - PDF Reader
+        - Manga / Manhwa Reader
+        - Search & Library
+        - Downloads & Offline
+        - Repositories & Extensions
+        - UI / Localization (EN/AR)
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed Solution & Constraints
+      description: Include RTL/LTR, offline, and security considerations.
+    validations:
+      required: true

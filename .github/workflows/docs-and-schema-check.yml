@@ -1,0 +1,98 @@
+name: Docs, Schema & Secrets Hygiene Check
+
+on:
+  push:
+    branches: ["main"]
+  pull_request:
+    branches: ["main"]
+
+permissions:
+  contents: read
+
+jobs:
+  validate-docs-and-schemas:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install schema & YAML validators
+        run: python -m pip install --quiet jsonschema pyyaml
+
+      - name: Validate required governance and architecture documents
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          required = [
+              "README.md",
+              "LICENSE",
+              "CONTRIBUTING.md",
+              "CHANGELOG.md",
+              ".gitignore",
+              "docs/PROJECT_OVERVIEW.md",
+              "docs/PROJECT_ARCHITECTURE.md",
+              "docs/DATABASE_SCHEMA.md",
+              "docs/EXTENSION_API_SPEC.md",
+              "docs/REPOSITORY_SPEC.md",
+              "docs/SECURITY_MODEL.md",
+              "docs/UI_UX_SPEC.md",
+              "docs/DEVELOPMENT_ROADMAP.md",
+              "docs/TESTING_STRATEGY.md",
+              "docs/DECISIONS.md",
+              "docs/AI_HANDOFF.md",
+              "official-repository/schemas/repository-manifest.schema.json",
+              "official-repository/schemas/extension-manifest.schema.json",
+          ]
+          missing = [p for p in required if not Path(p).is_file()]
+          assert not missing, f"Missing required files: {missing}"
+          print(f"Verified {len(required)} required files.")
+          PY
+
+      - name: Validate JSON Schemas and GitHub YAML files
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          import yaml
+          from jsonschema import Draft202012Validator
+
+          for schema_path in sorted(Path("official-repository/schemas").glob("*.json")):
+              data = json.loads(schema_path.read_text(encoding="utf-8"))
+              Draft202012Validator.check_schema(data)
+              print(f"Valid Draft 2020-12 schema: {schema_path}")
+
+          for yml_path in sorted(Path(".github").rglob("*.y*ml")):
+              yaml.safe_load(yml_path.read_text(encoding="utf-8"))
+              print(f"Valid YAML: {yml_path}")
+          PY
+
+      - name: Scan for forbidden secret files or private key headers
+        run: |
+          python - <<'PY'
+          import re
+          from pathlib import Path
+
+          forbidden_ext = {".jks", ".keystore", ".p12", ".pfx", ".pem", ".key", ".privkey"}
+          key_header = re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----")
+          violations = []
+
+          for path in Path(".").rglob("*"):
+              if not path.is_file() or ".git" in path.parts:
+                  continue
+              if path.suffix.lower() in forbidden_ext:
+                  violations.append(f"Forbidden key file: {path}")
+              try:
+                  text = path.read_text(encoding="utf-8")
+              except UnicodeDecodeError:
+                  continue
+              if key_header.search(text):
+                  violations.append(f"Private key material detected in: {path}")
+
+          assert not violations, "\n".join(violations)
+          print("No forbidden secret files or private keys found.")
+          PY

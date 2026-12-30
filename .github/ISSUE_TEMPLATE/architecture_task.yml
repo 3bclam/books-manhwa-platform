@@ -1,0 +1,41 @@
+name: Architecture / Phase Task
+description: Propose or track a significant module, ADR, or phase milestone task
+title: "[ARCH/TASK]: "
+labels: ["architecture", "triage"]
+body:
+  - type: dropdown
+    id: phase
+    attributes:
+      label: Target Phase
+      options:
+        - Phase 0 (Architecture & Review)
+        - Phase 1 (Foundation & Core)
+        - Phase 2 (Repository & Extensions)
+        - Phase 3 (Catalog & Online Books)
+        - Phase 4 (Manga & Manhwa)
+        - Phase 5 (EPUB & PDF Readers)
+        - Phase 6 (Downloads & Sync)
+        - Phase 7 (Hardening & Release)
+    validations:
+      required: true
+  - type: input
+    id: modules
+    attributes:
+      label: Affected Module(s) / Docs
+      placeholder: ":core:security, :extensions:runtime, docs/DECISIONS.md"
+    validations:
+      required: true
+  - type: textarea
+    id: summary
+    attributes:
+      label: Scope & Acceptance Criteria
+      description: Clear implementation or ADR goals and measurable exit checks.
+    validations:
+      required: true
+  - type: textarea
+    id: security_testing
+    attributes:
+      label: Security & Testing Impact
+      description: Required unit, migration, RTL, or security tests.
+    validations:
+      required: true

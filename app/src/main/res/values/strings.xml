@@ -1,0 +1,182 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Books &amp; Manhwa</string>
+    <string name="phase_badge">Phase 1 · Foundation</string>
+
+    <!-- Main Navigation -->
+    <string name="nav_home">Home</string>
+    <string name="nav_discover">Discover</string>
+    <string name="nav_library">Library</string>
+    <string name="nav_downloads">Downloads</string>
+    <string name="nav_settings">Settings</string>
+
+    <!-- Shared Actions -->
+    <string name="action_cancel">Cancel</string>
+    <string name="action_save">Save</string>
+    <string name="action_add">Add</string>
+    <string name="action_delete">Delete</string>
+    <string name="action_remove">Remove</string>
+    <string name="action_retry">Retry</string>
+    <string name="action_clear_all">Clear all</string>
+    <string name="action_back">Back</string>
+    <string name="action_open_extensions">Manage extensions</string>
+    <string name="action_open_repositories">Manage repositories</string>
+    <string name="action_browse_discover">Open Discover</string>
+
+    <!-- Categories & Filters -->
+    <string name="category_all">All</string>
+    <string name="category_books">Books</string>
+    <string name="category_manga">Manga</string>
+    <string name="category_manhwa">Manhwa</string>
+    <string name="filter_favorites">Favorites</string>
+    <string name="filter_reading">Reading</string>
+    <string name="filter_completed">Completed</string>
+    <string name="filter_collections">Collections</string>
+    <string name="filter_language">Language</string>
+    <string name="filter_source">Source</string>
+    <string name="filter_genre">Genre</string>
+    <string name="filter_sort">Sort</string>
+    <string name="sort_recent">Recent</string>
+    <string name="sort_title_asc">Title A–Z</string>
+    <string name="sort_title_desc">Title Z–A</string>
+    <string name="sort_updated">Updated</string>
+    <string name="lang_all">All languages</string>
+    <string name="lang_en">English</string>
+    <string name="lang_ar">Arabic</string>
+    <string name="lang_system">System default</string>
+
+    <!-- Home Screen -->
+    <string name="home_subtitle">Quiet reading for books, manga, and manhwa</string>
+    <string name="home_search_hint">Search books, manga, or manhwa…</string>
+    <string name="home_section_continue">Continue Reading</string>
+    <string name="home_section_recent">Recently Added</string>
+    <string name="home_section_recommended_books">Recommended Books</string>
+    <string name="home_section_popular_manhwa">Popular Manhwa</string>
+    <string name="home_section_updated_series">Recently Updated Series</string>
+    <string name="home_section_categories">Categories</string>
+    <string name="home_empty_continue_title">No reading activity yet</string>
+    <string name="home_empty_continue_msg">Reading progress will appear here once you open a book, EPUB, PDF, or series.</string>
+    <string name="home_empty_recent_title">Your shelf is empty</string>
+    <string name="home_empty_recent_msg">Items added from local files or authorized extensions will show up here.</string>
+    <string name="home_empty_sources_title">No sources connected</string>
+    <string name="home_empty_sources_msg">No placeholder popularity or fake recommendations are displayed. Connect an authorized repository in Phase 2 to populate discovery feeds.</string>
+    <string name="home_empty_updates_title">No series updates yet</string>
+    <string name="home_empty_updates_msg">Add series from enabled extensions to track newly published chapters.</string>
+
+    <!-- Discover Screen -->
+    <string name="discover_title">Discover</string>
+    <string name="discover_search_placeholder">Search across enabled sources…</string>
+    <string name="discover_search_action">Search</string>
+    <string name="discover_history_title">Search history</string>
+    <string name="discover_no_extensions_title">No compatible extensions enabled</string>
+    <string name="discover_no_extensions_msg">Unified search runs concurrently across enabled, signed extensions. Remote search execution and the legal public-domain sample extension arrive in Phases 2–3.</string>
+    <string name="discover_query_saved">Query saved to local history: “%1$s”</string>
+    <string name="discover_filters_title">Active filters</string>
+    <string name="discover_no_sources">No installed sources</string>
+    <string name="discover_no_genres">Genres populate from connected sources</string>
+
+    <!-- Library Screen -->
+    <string name="library_title">Library</string>
+    <string name="library_empty_title">Nothing in this view yet</string>
+    <string name="library_empty_msg">Save authorized books, manga, or manhwa to organize them across shelves, favorites, and progress states.</string>
+    <string name="library_new_collection">New collection</string>
+    <string name="library_collection_name_hint">Collection name</string>
+    <string name="library_collections_empty_title">No custom collections</string>
+    <string name="library_collections_empty_msg">Create collections to group books, manga, and manhwa by mood, topic, or reading list.</string>
+    <string name="library_delete_collection_title">Delete collection?</string>
+    <string name="library_delete_collection_msg">Remove “%1$s”? Items inside remain in your library.</string>
+    <string name="progress_percent">%1$d%% read</string>
+
+    <!-- Downloads Screen -->
+    <string name="downloads_title">Downloads</string>
+    <string name="downloads_tab_active">Active</string>
+    <string name="downloads_tab_queued">Queued</string>
+    <string name="downloads_tab_completed">Completed</string>
+    <string name="downloads_tab_failed">Failed</string>
+    <string name="downloads_storage_title">Device &amp; App Storage</string>
+    <string name="downloads_storage_app">App offline files: %1$s</string>
+    <string name="downloads_storage_free">Available on device: %1$s</string>
+    <string name="downloads_empty_title">No downloads in this queue</string>
+    <string name="downloads_empty_msg">Authorized chapters and downloadable books will be managed via WorkManager in Phase 6.</string>
+
+    <!-- Settings Screen -->
+    <string name="settings_title">Settings</string>
+    <string name="settings_group_appearance">Appearance</string>
+    <string name="settings_theme_title">Theme</string>
+    <string name="theme_system">System</string>
+    <string name="theme_light">Warm Light</string>
+    <string name="theme_dark">Obsidian Dark</string>
+    <string name="theme_amoled">AMOLED Black</string>
+    <string name="settings_dynamic_color">Dynamic color (Android 12+)</string>
+    <string name="settings_dynamic_color_desc">Adapt accents to your device wallpaper</string>
+
+    <string name="settings_group_language">Language</string>
+    <string name="settings_language_title">App language</string>
+    <string name="settings_language_desc">Switches Arabic (RTL) and English (LTR) immediately</string>
+
+    <string name="settings_group_reading">Reading settings</string>
+    <string name="settings_epub_font_size">Default book font size (%1$d sp)</string>
+    <string name="settings_epub_line_height">Default line spacing (%1$.2f×)</string>
+    <string name="settings_comic_direction">Default manga/manhwa mode</string>
+    <string name="dir_vertical">Vertical strip</string>
+    <string name="dir_rtl">Paged RTL</string>
+    <string name="dir_ltr">Paged LTR</string>
+
+    <string name="settings_group_sources">Repositories &amp; extensions</string>
+    <string name="settings_repositories_title">Repository manager</string>
+    <string name="settings_repositories_desc">Manage official and external HTTPS repositories</string>
+    <string name="settings_extensions_title">Extension manager</string>
+    <string name="settings_extensions_desc">Review sandboxed source plugins and permissions</string>
+    <string name="settings_auto_update_ext">Auto-update compatible extensions</string>
+    <string name="settings_auto_update_ext_desc">Always pauses if an update requests new permissions</string>
+
+    <string name="settings_group_downloads">Download settings</string>
+    <string name="settings_wifi_only">Download on Wi-Fi only</string>
+    <string name="settings_wifi_only_desc">Prevent background downloads on metered mobile data</string>
+
+    <string name="settings_group_privacy">Privacy</string>
+    <string name="settings_privacy_note">Zero analytics or tracking SDKs. Search history and reading progress remain local on this device.</string>
+    <string name="settings_clear_history">Clear search history</string>
+    <string name="settings_clear_history_confirm_title">Clear all search history?</string>
+    <string name="settings_clear_history_confirm_msg">This removes all saved local search queries permanently.</string>
+    <string name="settings_history_cleared">Search history cleared</string>
+
+    <string name="settings_group_about">About</string>
+    <string name="settings_about_version">Version %1$s (Build %2$d)</string>
+    <string name="settings_about_desc">Modular Clean Architecture reading platform. Phase 1 implements foundation, Room database, DataStore, theming, navigation, and EN/AR RTL layout. Readers and extension runtime follow in Phases 2–6.</string>
+
+    <!-- Repositories & Extensions Screens -->
+    <string name="repos_title">Repository manager</string>
+    <string name="repos_add">Add repository</string>
+    <string name="repos_name_hint">Repository name</string>
+    <string name="repos_url_hint">Manifest URL (https://…)</string>
+    <string name="repos_warning">External repositories are not vetted by the platform owner. Remote manifest fetching and Ed25519 signature verification will be enabled in Phase 2.</string>
+    <string name="repos_empty_title">No repositories registered</string>
+    <string name="repos_empty_msg">Add an HTTPS repository entry to prepare its configuration locally. Network sync arrives in Phase 2.</string>
+    <string name="repos_tier_official">Official</string>
+    <string name="repos_tier_external">External</string>
+    <string name="repos_health_unknown">Unverified (Phase 2 sync pending)</string>
+    <string name="repos_delete_title">Remove repository?</string>
+    <string name="repos_delete_msg">Remove “%1$s” from local configuration?</string>
+
+    <string name="extensions_title">Extension manager</string>
+    <string name="extensions_security_banner">Extensions run inside a restricted sandbox with domain allowlists and signature checks. Arbitrary .dex execution is forbidden.</string>
+    <string name="extensions_empty_title">No extensions installed</string>
+    <string name="extensions_empty_msg">The sandboxed extension runtime and legal public-domain sample extension are scheduled for Phases 2–3.</string>
+
+    <plurals name="collection_item_count">
+        <item quantity="zero">No items</item>
+        <item quantity="one">%1$d item</item>
+        <item quantity="other">%1$d items</item>
+    </plurals>
+    <plurals name="repo_count">
+        <item quantity="zero">No repositories</item>
+        <item quantity="one">%1$d repository</item>
+        <item quantity="other">%1$d repositories</item>
+    </plurals>
+    <plurals name="extension_count">
+        <item quantity="zero">No extensions</item>
+        <item quantity="one">%1$d extension</item>
+        <item quantity="other">%1$d extensions</item>
+    </plurals>
+</resources>

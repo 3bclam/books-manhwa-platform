@@ -1,0 +1,375 @@
+package com.booksmanhwa.platform.ui.screens
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Extension
+import androidx.compose.material.icons.rounded.Security
+import androidx.compose.material.icons.rounded.Source
+import androidx.compose.material.icons.rounded.WarningAmber
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import com.booksmanhwa.platform.R
+import com.booksmanhwa.platform.core.designsystem.components.EmptyStateCard
+import com.booksmanhwa.platform.core.designsystem.components.StatusPill
+import com.booksmanhwa.platform.core.model.ExtensionRecord
+import com.booksmanhwa.platform.core.model.RepositoryRecord
+import com.booksmanhwa.platform.core.model.RepositoryTier
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun RepositoriesScreen(
+    repositories: List<RepositoryRecord>,
+    onBack: () -> Unit,
+    onAddRepository: (name: String, url: String, onError: (String) -> Unit, onSuccess: () -> Unit) -> Unit,
+    onToggleEnabled: (String, Boolean) -> Unit,
+    onRemoveRepository: (String) -> Unit
+) {
+    var showAddDialog by remember { mutableStateOf(false) }
+    var nameInput by remember { mutableStateOf("") }
+    var urlInput by remember { mutableStateOf("") }
+    var formError by remember { mutableStateOf<String?>(null) }
+    var pendingDelete by remember { mutableStateOf<RepositoryRecord?>(null) }
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text(stringResource(R.string.repos_title)) },
+                navigationIcon = {
+                    IconButton(onClick = onBack) {
+                        Icon(
+                            Icons.AutoMirrored.Rounded.ArrowBack,
+                            contentDescription = stringResource(R.string.action_back)
+                        )
+                    }
+                }
+            )
+        },
+        floatingActionButton = {
+            FloatingActionButton(
+                onClick = {
+                    nameInput = ""
+                    urlInput = ""
+                    formError = null
+                    showAddDialog = true
+                }
+            ) {
+                Icon(Icons.Rounded.Add, contentDescription = stringResource(R.string.repos_add))
+            }
+        }
+    ) { padding ->
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding),
+            contentPadding = PaddingValues(20.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            item {
+                Surface(
+                    shape = MaterialTheme.shapes.medium,
+                    color = MaterialTheme.colorScheme.secondaryContainer
+                ) {
+                    Row(
+                        modifier = Modifier.padding(14.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalAlignment = Alignment.Top
+                    ) {
+                        Icon(
+                            Icons.Rounded.WarningAmber,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSecondaryContainer
+                        )
+                        Text(
+                            text = stringResource(R.string.repos_warning),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSecondaryContainer
+                        )
+                    }
+                }
+            }
+
+            if (repositories.isEmpty()) {
+                item {
+                    EmptyStateCard(
+                        icon = Icons.Rounded.Source,
+                        title = stringResource(R.string.repos_empty_title),
+                        message = stringResource(R.string.repos_empty_msg),
+                        actionLabel = stringResource(R.string.repos_add),
+                        onActionClick = {
+                            nameInput = ""
+                            urlInput = ""
+                            formError = null
+                            showAddDialog = true
+                        }
+                    )
+                }
+            } else {
+                items(repositories, key = { it.repoId }) { repo ->
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = MaterialTheme.shapes.medium,
+                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text(
+                                    text = repo.name,
+                                    style = MaterialTheme.typography.titleMedium,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                StatusPill(
+                                    label = stringResource(
+                                        if (repo.tier == RepositoryTier.OFFICIAL) R.string.repos_tier_official
+                                        else R.string.repos_tier_external
+                                    ),
+                                    emphasized = repo.tier == RepositoryTier.EXTERNAL
+                                )
+                            }
+                            Text(
+                                text = repo.manifestUrl,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Text(
+                                text = stringResource(R.string.repos_health_unknown),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Switch(
+                                    checked = repo.isEnabled,
+                                    onCheckedChange = { onToggleEnabled(repo.repoId, it) }
+                                )
+                                IconButton(onClick = { pendingDelete = repo }) {
+                                    Icon(
+                                        Icons.Rounded.DeleteOutline,
+                                        contentDescription = stringResource(R.string.action_remove)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if (showAddDialog) {
+        AlertDialog(
+            onDismissRequest = { showAddDialog = false },
+            title = { Text(stringResource(R.string.repos_add)) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlinedTextField(
+                        value = nameInput,
+                        onValueChange = {
+                            nameInput = it
+                            formError = null
+                        },
+                        singleLine = true,
+                        label = { Text(stringResource(R.string.repos_name_hint)) }
+                    )
+                    OutlinedTextField(
+                        value = urlInput,
+                        onValueChange = {
+                            urlInput = it
+                            formError = null
+                        },
+                        singleLine = true,
+                        label = { Text(stringResource(R.string.repos_url_hint)) }
+                    )
+                    formError?.let {
+                        Text(
+                            text = it,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        onAddRepository(
+                            nameInput,
+                            urlInput,
+                            { err -> formError = err },
+                            { showAddDialog = false }
+                        )
+                    }
+                ) {
+                    Text(stringResource(R.string.action_add))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showAddDialog = false }) {
+                    Text(stringResource(R.string.action_cancel))
+                }
+            }
+        )
+    }
+
+    pendingDelete?.let { repo ->
+        AlertDialog(
+            onDismissRequest = { pendingDelete = null },
+            title = { Text(stringResource(R.string.repos_delete_title)) },
+            text = { Text(stringResource(R.string.repos_delete_msg, repo.name)) },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        onRemoveRepository(repo.repoId)
+                        pendingDelete = null
+                    }
+                ) {
+                    Text(stringResource(R.string.action_remove))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingDelete = null }) {
+                    Text(stringResource(R.string.action_cancel))
+                }
+            }
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ExtensionsScreen(
+    extensions: List<ExtensionRecord>,
+    onBack: () -> Unit,
+    onToggleEnabled: (String, Boolean) -> Unit,
+    onOpenRepositories: () -> Unit
+) {
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text(stringResource(R.string.extensions_title)) },
+                navigationIcon = {
+                    IconButton(onClick = onBack) {
+                        Icon(
+                            Icons.AutoMirrored.Rounded.ArrowBack,
+                            contentDescription = stringResource(R.string.action_back)
+                        )
+                    }
+                }
+            )
+        }
+    ) { padding ->
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding),
+            contentPadding = PaddingValues(20.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            item {
+                Surface(
+                    shape = MaterialTheme.shapes.medium,
+                    color = MaterialTheme.colorScheme.primaryContainer
+                ) {
+                    Row(
+                        modifier = Modifier.padding(14.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalAlignment = Alignment.Top
+                    ) {
+                        Icon(
+                            Icons.Rounded.Security,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onPrimaryContainer
+                        )
+                        Text(
+                            text = stringResource(R.string.extensions_security_banner),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer
+                        )
+                    }
+                }
+            }
+
+            if (extensions.isEmpty()) {
+                item {
+                    EmptyStateCard(
+                        icon = Icons.Rounded.Extension,
+                        title = stringResource(R.string.extensions_empty_title),
+                        message = stringResource(R.string.extensions_empty_msg),
+                        actionLabel = stringResource(R.string.action_open_repositories),
+                        onActionClick = onOpenRepositories
+                    )
+                }
+            } else {
+                items(extensions, key = { it.extensionId }) { ext ->
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = MaterialTheme.shapes.medium,
+                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(16.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(text = ext.name, style = MaterialTheme.typography.titleMedium)
+                                Text(
+                                    text = "v${ext.versionName} · API ${ext.apiVersion}",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            Switch(
+                                checked = ext.isEnabled,
+                                onCheckedChange = { onToggleEnabled(ext.extensionId, it) }
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

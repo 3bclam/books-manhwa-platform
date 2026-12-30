@@ -1,0 +1,144 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://books-manhwa-platform.local/schemas/extension-manifest.schema.json",
+  "title": "ExtensionManifest",
+  "description": "Schema for extension.json packaged inside a .bmext extension archive.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "manifestVersion",
+    "id",
+    "name",
+    "versionName",
+    "versionCode",
+    "apiVersion",
+    "runtimeType",
+    "entrypoint",
+    "contentKinds",
+    "languages",
+    "permissions",
+    "author"
+  ],
+  "properties": {
+    "manifestVersion": {
+      "type": "integer",
+      "const": 1
+    },
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*){2,6}$",
+      "description": "Reverse-DNS extension identifier. Must match repository entry id."
+    },
+    "name": {
+      "type": "string",
+      "minLength": 2,
+      "maxLength": 80
+    },
+    "description": {
+      "type": "string",
+      "maxLength": 500
+    },
+    "versionName": {
+      "type": "string",
+      "pattern": "^(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)(?:-[0-9A-Za-z.-]+)?$"
+    },
+    "versionCode": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "apiVersion": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "minAppVersionCode": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "maxAppVersionCode": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "runtimeType": {
+      "type": "string",
+      "enum": ["QUICKJS_SANDBOX", "DECLARATIVE_PIPELINE"]
+    },
+    "entrypoint": {
+      "type": "string",
+      "pattern": "^[a-zA-Z0-9._/-]+\\.(js|mjs|json)$",
+      "description": "Relative archive path to the extension entry file (no '..' traversal allowed)."
+    },
+    "contentKinds": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "enum": ["BOOK_TEXT", "BOOK_EPUB", "BOOK_PDF", "MANGA", "MANHWA"]
+      }
+    },
+    "languages": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "pattern": "^[a-z]{2,3}(-[A-Za-z0-9]{2,8})?$"
+      }
+    },
+    "supportsSearch": { "type": "boolean", "default": true },
+    "supportsCatalogFeeds": { "type": "boolean", "default": true },
+    "supportsLatest": { "type": "boolean", "default": true },
+    "defaultReadingDirection": {
+      "type": "string",
+      "enum": ["LTR", "RTL", "VERTICAL_STRIP"],
+      "default": "LTR"
+    },
+    "rateLimit": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "maxRequestsPerMinute": { "type": "integer", "minimum": 1, "maximum": 120 },
+        "maxConcurrentRequests": { "type": "integer", "minimum": 1, "maximum": 4 }
+      }
+    },
+    "permissions": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["networkDomains", "capabilities"],
+      "properties": {
+        "networkDomains": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 253,
+            "description": "Exact hostname or wildcard subdomain (e.g., '*.example.org'); never '*'."
+          }
+        },
+        "capabilities": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "enum": [
+              "NETWORK_HTTPS",
+              "HTML_PARSE_HOST",
+              "EXTENSION_KV_STORE",
+              "AUTH_USER_COOKIE"
+            ]
+          }
+        }
+      }
+    },
+    "author": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name"],
+      "properties": {
+        "name": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "url": { "type": "string", "format": "uri", "pattern": "^https://" }
+      }
+    }
+  }
+}

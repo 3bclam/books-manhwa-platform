@@ -1,0 +1,39 @@
+name: Bug Report
+description: Report a reproducible crash, UI glitch, RTL bug, or reader defect
+title: "[BUG]: "
+labels: ["bug", "triage"]
+body:
+  - type: input
+    id: android_version
+    attributes:
+      label: Android Version & Device / Emulator
+      placeholder: "Android 15 (API 35), Pixel 8 / Emulator 16KB"
+    validations:
+      required: true
+  - type: dropdown
+    id: locale_theme
+    attributes:
+      label: App Locale & Theme
+      options:
+        - English (LTR) / Light
+        - English (LTR) / Dark
+        - Arabic (RTL) / Light
+        - Arabic (RTL) / Dark
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to Reproduce
+    validations:
+      required: true
+  - type: textarea
+    id: expected_actual
+    attributes:
+      label: Expected vs Actual Behavior
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Stack Trace / Logs (Redact any personal tokens or cookies)

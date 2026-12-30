@@ -1,0 +1,28 @@
+name: Extension or Repository Issue
+description: Report compatibility, signature, manifest, or sandbox issues in extensions/repositories
+title: "[EXT/REPO]: "
+labels: ["extensions", "security", "triage"]
+body:
+  - type: dropdown
+    id: tier
+    attributes:
+      label: Repository Tier
+      options:
+        - Official Repository
+        - External Repository
+    validations:
+      required: true
+  - type: input
+    id: extension_id
+    attributes:
+      label: Extension ID & Version
+      placeholder: "org.booksmanhwa.ext.example v1.0.0 (apiVersion=1)"
+    validations:
+      required: true
+  - type: textarea
+    id: details
+    attributes:
+      label: Manifest / Health Check / Sandbox Failure Details
+      description: Never include private keys, cookies, or credentials.
+    validations:
+      required: true

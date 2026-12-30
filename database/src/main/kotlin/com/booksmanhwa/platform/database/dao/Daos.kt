@@ -1,0 +1,204 @@
+package com.booksmanhwa.platform.database.dao
+
+import androidx.room.Dao
+import androidx.room.Insert
+import androidx.room.OnConflictStrategy
+import androidx.room.Query
+import androidx.room.Upsert
+import com.booksmanhwa.platform.database.entity.BookEntity
+import com.booksmanhwa.platform.database.entity.BookmarkEntity
+import com.booksmanhwa.platform.database.entity.ChapterEntity
+import com.booksmanhwa.platform.database.entity.CollectionEntity
+import com.booksmanhwa.platform.database.entity.CollectionItemCrossRef
+import com.booksmanhwa.platform.database.entity.DownloadEntity
+import com.booksmanhwa.platform.database.entity.ExtensionEntity
+import com.booksmanhwa.platform.database.entity.ReadingProgressEntity
+import com.booksmanhwa.platform.database.entity.RepositoryEntity
+import com.booksmanhwa.platform.database.entity.SearchHistoryEntity
+import com.booksmanhwa.platform.database.entity.SeriesEntity
+import kotlinx.coroutines.flow.Flow
+
+@Dao
+interface RepositoryDao {
+    @Query("SELECT * FROM repositories ORDER BY tier DESC, addedAtEpochMs DESC")
+    fun observeAll(): Flow<List<RepositoryEntity>>
+
+    @Query("SELECT * FROM repositories WHERE repoId = :repoId")
+    suspend fun getById(repoId: String): RepositoryEntity?
+
+    @Upsert
+    suspend fun upsert(entity: RepositoryEntity)
+
+    @Query("UPDATE repositories SET isEnabled = :enabled WHERE repoId = :repoId")
+    suspend fun setEnabled(repoId: String, enabled: Boolean)
+
+    @Query("DELETE FROM repositories WHERE repoId = :repoId")
+    suspend fun deleteById(repoId: String)
+}
+
+@Dao
+interface ExtensionDao {
+    @Query("SELECT * FROM extensions ORDER BY name ASC")
+    fun observeAll(): Flow<List<ExtensionEntity>>
+
+    @Query("SELECT * FROM extensions WHERE repoId = :repoId")
+    suspend fun getByRepoId(repoId: String): List<ExtensionEntity>
+
+    @Query("UPDATE extensions SET isEnabled = :enabled WHERE extensionId = :extensionId")
+    suspend fun setEnabled(extensionId: String, enabled: Boolean)
+
+    @Upsert
+    suspend fun upsert(entity: ExtensionEntity)
+
+    @Query("DELETE FROM extensions WHERE extensionId = :extensionId")
+    suspend fun deleteById(extensionId: String)
+}
+
+@Dao
+interface BookDao {
+    @Query("SELECT * FROM books WHERE isInLibrary = 1 ORDER BY updatedAtEpochMs DESC")
+    fun observeLibraryBooks(): Flow<List<BookEntity>>
+
+    @Query("SELECT * FROM books WHERE isInLibrary = 1 AND isFavorite = 1 ORDER BY updatedAtEpochMs DESC")
+    fun observeFavoriteBooks(): Flow<List<BookEntity>>
+
+    @Query("SELECT * FROM books WHERE id = :id")
+    suspend fun getById(id: String): BookEntity?
+
+    @Upsert
+    suspend fun upsert(entity: BookEntity)
+
+    @Query("UPDATE books SET isFavorite = :favorite, updatedAtEpochMs = :updatedAt WHERE id = :id")
+    suspend fun setFavorite(id: String, favorite: Boolean, updatedAt: Long)
+
+    @Query("DELETE FROM books WHERE id = :id")
+    suspend fun deleteById(id: String)
+}
+
+@Dao
+interface SeriesDao {
+    @Query("SELECT * FROM series WHERE isInLibrary = 1 ORDER BY updatedAtEpochMs DESC")
+    fun observeLibrarySeries(): Flow<List<SeriesEntity>>
+
+    @Query("SELECT * FROM series WHERE isInLibrary = 1 AND contentType = :contentType ORDER BY updatedAtEpochMs DESC")
+    fun observeLibrarySeriesByType(contentType: String): Flow<List<SeriesEntity>>
+
+    @Query("SELECT * FROM series WHERE id = :id")
+    suspend fun getById(id: String): SeriesEntity?
+
+    @Upsert
+    suspend fun upsert(entity: SeriesEntity)
+
+    @Query("UPDATE series SET isFavorite = :favorite, updatedAtEpochMs = :updatedAt WHERE id = :id")
+    suspend fun setFavorite(id: String, favorite: Boolean, updatedAt: Long)
+
+    @Query("DELETE FROM series WHERE id = :id")
+    suspend fun deleteById(id: String)
+}
+
+@Dao
+interface ChapterDao {
+    @Query("SELECT * FROM chapters WHERE contentType = :contentType AND parentItemId = :parentId ORDER BY chapterNumber ASC")
+    fun observeChapters(contentType: String, parentId: String): Flow<List<ChapterEntity>>
+
+    @Upsert
+    suspend fun upsertAll(chapters: List<ChapterEntity>)
+}
+
+@Dao
+interface ReadingProgressDao {
+    @Query("SELECT * FROM reading_progress ORDER BY updatedAtEpochMs DESC LIMIT :limit")
+    fun observeRecent(limit: Int = 20): Flow<List<ReadingProgressEntity>>
+
+    @Query("SELECT * FROM reading_progress WHERE contentType = :contentType AND itemId = :itemId ORDER BY updatedAtEpochMs DESC LIMIT 1")
+    fun observeLatestForItem(contentType: String, itemId: String): Flow<ReadingProgressEntity?>
+
+    @Upsert
+    suspend fun upsert(entity: ReadingProgressEntity)
+}
+
+@Dao
+interface BookmarkDao {
+    @Query("SELECT * FROM bookmarks ORDER BY createdAtEpochMs DESC")
+    fun observeAll(): Flow<List<BookmarkEntity>>
+
+    @Query("SELECT * FROM bookmarks WHERE contentType = :contentType AND itemId = :itemId ORDER BY createdAtEpochMs DESC")
+    fun observeForItem(contentType: String, itemId: String): Flow<List<BookmarkEntity>>
+
+    @Upsert
+    suspend fun upsert(entity: BookmarkEntity)
+
+    @Query("DELETE FROM bookmarks WHERE bookmarkId = :bookmarkId")
+    suspend fun deleteById(bookmarkId: String)
+}
+
+@Dao
+interface DownloadDao {
+    @Query("SELECT * FROM downloads ORDER BY updatedAtEpochMs DESC")
+    fun observeAll(): Flow<List<DownloadEntity>>
+
+    @Query("SELECT * FROM downloads WHERE status IN (:statuses) ORDER BY updatedAtEpochMs DESC")
+    fun observeByStatuses(statuses: List<String>): Flow<List<DownloadEntity>>
+
+    @Query("UPDATE downloads SET status = :status, errorMessage = :errorMessage, updatedAtEpochMs = :updatedAt WHERE downloadId = :downloadId")
+    suspend fun updateStatus(downloadId: String, status: String, errorMessage: String?, updatedAt: Long)
+
+    @Upsert
+    suspend fun upsert(entity: DownloadEntity)
+
+    @Query("DELETE FROM downloads WHERE downloadId = :downloadId")
+    suspend fun deleteById(downloadId: String)
+}
+
+@Dao
+interface CollectionDao {
+    @Query(
+        """
+        SELECT c.collectionId, c.name, c.sortOrder, c.createdAtEpochMs,
+               COUNT(ci.itemId) AS itemCount
+        FROM collections c
+        LEFT JOIN collection_items ci ON c.collectionId = ci.collectionId
+        GROUP BY c.collectionId
+        ORDER BY c.sortOrder ASC, c.name ASC
+        """
+    )
+    fun observeCollectionsWithCounts(): Flow<List<CollectionWithCount>>
+
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insert(entity: CollectionEntity)
+
+    @Query("DELETE FROM collections WHERE collectionId = :collectionId")
+    suspend fun deleteById(collectionId: String)
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun addItem(crossRef: CollectionItemCrossRef)
+
+    @Query("DELETE FROM collection_items WHERE collectionId = :collectionId AND contentType = :contentType AND itemId = :itemId")
+    suspend fun removeItem(collectionId: String, contentType: String, itemId: String)
+}
+
+data class CollectionWithCount(
+    val collectionId: String,
+    val name: String,
+    val sortOrder: Int,
+    val createdAtEpochMs: Long,
+    val itemCount: Int
+)
+
+@Dao
+interface SearchHistoryDao {
+    @Query("SELECT * FROM search_history ORDER BY searchedAtEpochMs DESC LIMIT :limit")
+    fun observeRecent(limit: Int = 20): Flow<List<SearchHistoryEntity>>
+
+    @Upsert
+    suspend fun upsert(entity: SearchHistoryEntity)
+
+    @Query("SELECT * FROM search_history WHERE normalizedQuery = :normalizedQuery LIMIT 1")
+    suspend fun findByNormalized(normalizedQuery: String): SearchHistoryEntity?
+
+    @Query("DELETE FROM search_history WHERE id = :id")
+    suspend fun deleteById(id: Long)
+
+    @Query("DELETE FROM search_history")
+    suspend fun clearAll()
+}
