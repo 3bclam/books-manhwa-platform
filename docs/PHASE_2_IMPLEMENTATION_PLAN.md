@@ -41,8 +41,11 @@ Strict boundary invariants:
 **Goal:** Build a single hardened `OkHttp` (`5.5.1`) transport layer **before** any repository fetch or extension request is enabled (`LIM-06`).
 
 **Components:**
-1. **`IpAddressPolicy` (pure JVM testable — default-deny non-global-unicast):**
-   - Rejects **all non-global-unicast and special-purpose IPv4/IPv6 destinations** (IANA Special-Purpose Address Registries, RFC 6890 / RFC 8190), NOT only common RFC1918 ranges:
+1. **`IpAddressPolicy` (pure JVM testable — default-deny non-global-unicast, IANA-anchored):**
+   - Anchored to the official **IANA IPv4 Special-Purpose Address Registry** and **IANA IPv6 Special-Purpose Address Registry** (RFC 6890 / RFC 8190 and subsequent updates).
+   - **Fail-Closed Default-Deny Rule:** Any address, literal, or hostname resolution result that **cannot be parsed cleanly or confidently classified as globally routable** is **rejected immediately**.
+   - **Maintenance Cadence:** Review both IANA Special-Purpose Address Registries before each minor release and during Phase 2 / Phase 7 security audits; record the reviewed registry revision date in test metadata and update CIDR tables + test vectors together in a reviewed PR.
+   - Rejects **all non-global-unicast and special-purpose IPv4/IPv6 destinations**, NOT only common RFC1918 ranges:
      - **IPv4 blocked ranges:**
        - `0.0.0.0/8` ("this network", RFC 1122 / RFC 791)
        - `10.0.0.0/8` (Private-Use, RFC 1918)
@@ -80,8 +83,12 @@ Strict boundary invariants:
    - Rejects the entire resolution (`UnknownHostException` / typed security failure) if **any** returned `InetAddress` violates `IpAddressPolicy` (blocks mixed public + private DNS responses).
    - Returns **only** the verified `List<InetAddress>` so OkHttp connects directly to those checked IPs — eliminating the TOCTOU **DNS rebinding** window.
    - Disables stale caching across untrusted redirects.
-3. **`SafeHttpClientFactory` & `BoundedRedirectExecutor` (Redirect Credential Isolation):**
+3. **`SafeHttpClientFactory` & `BoundedRedirectExecutor` (Zero Ambient Credentials & Redirect Isolation):**
    - Forces `ConnectionSpec.MODERN_TLS` (HTTPS only; cleartext disabled).
+   - **Disables ALL ambient credentials on untrusted repository & extension HTTP clients:**
+     - `cookieJar(CookieJar.NO_COOKIES)` — zero implicit cookie storage or replay.
+     - `authenticator(Authenticator.NONE)` and `proxyAuthenticator(Authenticator.NONE)` — no automatic HTTP/proxy credential negotiation unless a separately approved design explicitly requires it.
+     - Zero implicit `Cookie`, `Authorization`, or proxy credential injection during **redirects or retries** (including OkHttp internal retries).
    - Sets **`followRedirects(false)`** and **`followSslRedirects(false)`**.
    - Defines canonical origin: **`Origin = (scheme.lowercase(), host.lowercase(), effectivePort)`** (default HTTPS port `443`).
    - On **every** `301/302/303/307/308` (max `5` hops):
@@ -157,9 +164,10 @@ Strict boundary invariants:
    - **Do NOT require `android:isolatedProcess="true"` for every extension.** Each isolated child process adds ~15–25 MB PSS overhead, which degrades performance and causes LMK kills on modest Android devices.
    - Keep `SandboxExecutor` modular so an **optional, opt-in** isolated process mode can be evaluated in the future strictly for high-risk untrusted extensions without penalizing `DECLARATIVE_PIPELINE` or low-RAM users.
 4. **Memory Budgets & Low-RAM Safeguards:**
-   - Target baseline: modest devices (`2–3 GB` RAM / `ActivityManager.isLowRamDevice()`).
-   - `DECLARATIVE_PIPELINE`: `<= 4 MiB` transient parse heap per call; `4 MiB` max Jsoup HTML input; `max 1` concurrent heavy HTML parse on low-RAM devices (`2` on standard devices).
-   - Optional `QUICKJS_SANDBOX` (if later enabled): **`max 1` active VM instance** on low-RAM devices (no multi-VM pool!), `<= 16 MiB` JS heap cap on low-RAM (`<= 32 MiB` on standard), `512 KiB` stack cap, `15 s` interrupt deadline, and immediate teardown on idle or `ComponentCallbacks2.onTrimMemory` (`TRIM_MEMORY_RUNNING_LOW`, `TRIM_MEMORY_UI_HIDDEN`).
+   - Target baseline: modest Android devices (`2–3 GB` RAM / `ActivityManager.isLowRamDevice()` profile).
+   - `DECLARATIVE_PIPELINE` (**the only default runtime**): `<= 4 MiB` transient parse heap per call; `4 MiB` max Jsoup HTML input; `max 1` concurrent heavy HTML parse on low-RAM devices (`2` on standard devices).
+   - Optional `QUICKJS_SANDBOX` (if ever approved & enabled): **`max 1` active VM instance** on low-RAM devices (no multi-VM pool!), `<= 16 MiB` JS heap cap on low-RAM (`<= 32 MiB` on standard), `512 KiB` stack cap, `15 s` interrupt deadline, and immediate teardown on idle or `ComponentCallbacks2.onTrimMemory` (`TRIM_MEMORY_RUNNING_LOW`, `TRIM_MEMORY_UI_HIDDEN`).
+   - **Low-RAM Verification Requirement:** Measure **total application PSS** (`Debug.getMemoryInfo` / `adb shell dumpsys meminfo`) **and** extension-related memory delta on a **low-RAM Android profile** (not only JVM heap unit measurements) under realistic concurrent workloads covering **image/HTML parsing**, **network response buffering**, and active UI navigation.
 5. **Default-Deny `HostCapabilityBroker` & Circuit Breaker:**
    - Only binds `NETWORK_HTTPS`, `HTML_PARSE_HOST`, and `EXTENSION_KV_STORE` when declared in the signed manifest.
    - `5` consecutive runtime/timeout/malformed-response faults transition the extension to quarantined (`isEnabled = false`, `lastError` persisted).
@@ -170,14 +178,15 @@ Strict boundary invariants:
 
 | Category | Required Tests |
 | :--- | :--- |
-| **Non-Global-Unicast & Special-Purpose IPs** | Reject IPv4: `0.0.0.0`, `0.1.2.3`, `10.0.0.1`, `100.64.0.1`, `127.0.0.1`, `169.254.169.254`, `172.16.0.1`, `172.31.255.255`, `192.0.0.1`, `192.0.2.1`, `192.88.99.1`, `192.168.1.1`, `198.18.0.1`, `198.51.100.1`, `203.0.113.1`, `224.0.0.1`, `240.0.0.1`, `255.255.255.255`, decimal `2130706433`, hex `0x7f000001`, octal `0177.0.0.1`. Reject IPv6: `::`, `::1`, `::127.0.0.1` (`::/96`), `::ffff:127.0.0.1`, `::ffff:169.254.169.254`, `::ffff:192.168.1.1`, `::ffff:0:0:127.0.0.1` (`::ffff:0:0:0/96`), `64:ff9b::127.0.0.1` (`64:ff9b::/96`), `64:ff9b:1::1` (`64:ff9b:1::/48`), `100::1`, `2001::1` (Teredo), `2001:2::1`, `2001:10::1`, `2001:20::1`, `2001:db8::1`, `2002:7f00:0001::1` (6to4), `fc00::1`, `fd12::1`, `fe80::1`, `fec0::1`, `ff02::1`. Allow public global unicast (`fcbooks.example.org`, `fdmanga.example.org`, `172.32.0.1`, `93.184.216.34`, `2606:2800:220:1:248:1893:25c8:1946`). |
+| **Non-Global-Unicast & Special-Purpose IPs (IANA Registries)** | Grounded in the IANA IPv4 & IPv6 Special-Purpose Address Registries (record reviewed revision date in test metadata; default-deny anything unclassifiable as globally routable). Reject IPv4: `0.0.0.0`, `0.1.2.3`, `10.0.0.1`, `100.64.0.1`, `127.0.0.1`, `169.254.169.254`, `172.16.0.1`, `172.31.255.255`, `192.0.0.1`, `192.0.2.1`, `192.88.99.1`, `192.168.1.1`, `198.18.0.1`, `198.51.100.1`, `203.0.113.1`, `224.0.0.1`, `240.0.0.1`, `255.255.255.255`, decimal `2130706433`, hex `0x7f000001`, octal `0177.0.0.1`. Reject IPv6: `::`, `::1`, `::127.0.0.1` (`::/96`), `::ffff:127.0.0.1`, `::ffff:169.254.169.254`, `::ffff:192.168.1.1`, `::ffff:0:0:127.0.0.1` (`::ffff:0:0:0/96`), `64:ff9b::127.0.0.1` (`64:ff9b::/96`), `64:ff9b:1::1` (`64:ff9b:1::/48`), `100::1`, `2001::1` (Teredo), `2001:2::1`, `2001:10::1`, `2001:20::1`, `2001:db8::1`, `2002:7f00:0001::1` (6to4), `fc00::1`, `fd12::1`, `fe80::1`, `fec0::1`, `ff02::1`, and unparseable/ambiguous inputs. Allow public global unicast (`fcbooks.example.org`, `fdmanga.example.org`, `172.32.0.1`, `93.184.216.34`, `2606:2800:220:1:248:1893:25c8:1946`). |
+| **Ambient Credentials Disabled** | Verify untrusted repo/extension `OkHttpClient` uses `CookieJar.NO_COOKIES`, `Authenticator.NONE`, and `proxyAuthenticator(Authenticator.NONE)`; verify `Set-Cookie` responses are never replayed on subsequent requests, `401`/`407` challenges never auto-authenticate, and no credentials appear implicitly during redirects or retries. |
 | **DNS Rebinding** | Stub `Dns` returns public IP on lookup #1 and `127.0.0.1` on lookup #2, plus mixed `[public, 127.0.0.1]` and `[public, 2002:7f00:1::]`: verify `SsrfSafeDns` rejects mixed responses and binds directly to the verified `InetAddress` without re-resolving on connect. |
 | **Redirect & Credential Isolation** | `MockWebServer`: (a) `https://allowed:443` → `302` → `http://allowed` (blocked downgrade), (b) `302` → `https://127.0.0.1` (blocked IP), (c) `302` → `https://undeclared.example.net` (blocked domain), (d) `6`-hop loop (blocked), (e) cross-hostname redirect (`a.example.org:443` → `b.example.org:443`) **strips** `Cookie`, `Cookie2`, `Authorization`, `Proxy-Authorization`, (f) cross-port redirect (`example.org:443` → `example.org:8443`) **strips** those headers, (g) same-origin redirect keeps allowed headers. |
 | **Response Limits & Timeouts** | Streaming abort on manifest `> 5 MiB`, bundle `> 10 MiB`, extension body `> 8 MiB`, Jsoup HTML `> 4 MiB` without OOM; slow endpoint triggers timeout cleanly. |
 | **Crypto & Signatures** | RFC 8032 Ed25519 vectors, RFC 8785 JCS vectors, tampered manifest/bundle bytes fail, invalid `previousKeyRotationProof` fails, valid rotation proof succeeds, TOFU key mismatch marks `SIGNATURE_MISMATCH`. |
 | **Archive Attacks** | `../`, `..\`, `/abs`, symlink, `> 128` entries, `> 32 MiB` uncompressed, and `> 20:1` ratio zip bombs fail with zero writes outside temp dir. |
 | **Permission Escalation & Anti-Rollback** | Update adding a domain or any new capability (and rejecting deferred `AUTH_USER_COOKIE` in v1) halts silent update; equal/lower `versionCode` rejected; external repo claiming `org.booksmanhwa.ext.*` rejected. |
-| **Low-RAM & Sandbox Isolation** | `DECLARATIVE_PIPELINE` concurrency cap & `4 MiB` HTML parse cap; `onTrimMemory` cleanup hook; `5` consecutive faults quarantine extension; on `2–3 GB` RAM emulator profile, verify zero OOM / acceptable PSS; (if QuickJS spike runs) verify `<= 16 MiB` low-RAM heap cap, `15 s` timeout, and `16 KB` ELF alignment. |
+| **Low-RAM & Sandbox Isolation** | Run on a **low-RAM Android profile (`2–3 GB` RAM / `isLowRamDevice()`)**, **not JVM heap tests alone**: measure **total app PSS** (`dumpsys meminfo` / `Debug.getMemoryInfo`) and extension memory delta under concurrent workloads combining **image/HTML parsing**, **network response buffering**, and active UI browsing. Verify `DECLARATIVE_PIPELINE` concurrency cap & `4 MiB` HTML cap, `onTrimMemory` cleanup, `5` consecutive faults quarantine extension, and (only if optional QuickJS spike runs) `max 1` VM, `<= 16 MiB` low-RAM JS heap cap, `15 s` timeout, and `16 KB` ELF alignment. |
 | **Persistence & Migration** | Real SQLite tests (`Robolectric` or `room-testing` emulator) verifying FKs, `UNIQUE`, `chapterKey` null safety, and additive `Migration(1, 2)` if schema changes. |
 | **Device/Emulator Smoke Test** | Launch debug APK on emulator (API 36), verify EN/AR RTL toggle, Warm Light/Obsidian Dark/AMOLED themes, and `16 KB` `.so` alignment report. |
 
@@ -233,11 +242,12 @@ Install/Update Extension
 ## 6. Security Considerations
 
 1. No arbitrary `.dex` or dynamic native `.so` execution.
-2. All outbound fetches pass `IpAddressPolicy` (all non-global-unicast & transition mechanisms rejected), `SsrfSafeDns`, and origin-safe `BoundedRedirectExecutor`.
-3. `Cookie`, `Cookie2`, `Authorization`, and `Proxy-Authorization` stripped on any origin change (scheme, host, or port).
-4. `AUTH_USER_COOKIE` deferred; raw credentials never exposed to extension code.
-5. No silent permission escalation on auto-update.
-6. No private signing keys, keystores, tokens, or `local.properties` committed to Git.
+2. All outbound fetches pass `IpAddressPolicy` (IANA Special-Purpose Registries; default-deny anything not confidently globally routable), `SsrfSafeDns`, and origin-safe `BoundedRedirectExecutor`.
+3. Untrusted repository & extension HTTP clients MUST set `CookieJar.NO_COOKIES`, `Authenticator.NONE`, and `proxyAuthenticator(Authenticator.NONE)`; zero implicit credentials on redirects or retries.
+4. `Cookie`, `Cookie2`, `Authorization`, and `Proxy-Authorization` stripped on any origin change (scheme, host, or port).
+5. `AUTH_USER_COOKIE` deferred; raw credentials never exposed to extension code.
+6. No silent permission escalation on auto-update.
+7. No private signing keys, keystores, tokens, or `local.properties` committed to Git.
 
 ---
 
