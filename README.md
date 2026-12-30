@@ -1,31 +1,34 @@
 # Books & Manhwa Platform
 
-> **Project Phase:** Phase 0 — Initialization, Architecture, and Specification  
-> **Application Code Status:** Not yet implemented (Phase 1 awaits architecture review and owner sign-off)  
-> **Target Platform:** Android (`minSdk = 24`, `compileSdk = 36`, `targetSdk = 36`)
+> **Project Phase:** **Phase 1 — Foundation Complete (PR `#1` open; awaiting owner merge approval)**  
+> **Phase 2 Status:** **Planned only — NOT implemented** (awaits owner + ChatGPT sign-off on [Phase 2 Technical Implementation Plan](docs/PHASE_2_IMPLEMENTATION_PLAN.md))  
+> **Target Platform:** Android (`minSdk = 24`, `compileSdk = 36`, `targetSdk = 36`)  
+> **Repository Visibility (Verified Live):** `PUBLIC` (`isPrivate: false`) — *discrepancy noted; awaiting explicit owner confirmation before changing back to `PRIVATE`*
 
-A modular, offline-capable Android reading platform for **online books, EPUB, PDF, manga, and manhwa**, powered by a **capability-sandboxed, cryptographically verified extension ecosystem**.
+A modular, offline-capable Android reading platform for **online books, EPUB, PDF, manga, and manhwa**, designed around a **capability-sandboxed, cryptographically verified extension ecosystem**.
 
 ---
 
-## Core Capabilities (Planned)
+## Implementation Status (Implemented vs. Planned)
 
-- **Multi-Format Reading:**
-  - **EPUB Books:** Reflowable and fixed-layout EPUB via Readium Kotlin Toolkit (`3.4.0`).
-  - **PDF Books:** Paginated/continuous PDF reading via abstracted PDF engine (`readium-adapter-pdfium` vs `androidx.pdf` + `PdfRenderer` pending Phase 1 verification).
-  - **Manga & Manhwa:** Dedicated image reader built on Coil 3 (`3.7.0`), Telephoto (`0.19.0`), and tiled strip decoding supporting RTL manga, LTR comics, and continuous vertical webtoon strips.
-  - **Online Books:** Clean chaptered text/HTML reading with typography and theme controls.
-- **Unified Library & Discovery:**
-  - Cross-source unified search, work/series detail screens, favorites, custom collections, bookmarks, and per-format reading progress tracking.
-- **Offline & Background Jobs:**
-  - WorkManager-backed download queue, offline bundle playback, local library FTS search, and automated extension update checks.
-- **Independent Extension Ecosystem:**
-  - Official repository + user-added external repositories.
-  - Ed25519 signature verification, version compatibility checks, repository health probes, per-extension permission declarations, and isolated runtime execution (no arbitrary `.dex` loading).
-- **Internationalization & Accessibility:**
-  - First-class **Arabic (`ar`)** and **English (`en`)** localization.
-  - Independent UI layout direction (**RTL/LTR mirroring**) decoupled from content reading direction.
-  - Material 3 Light, Dark, and reading-surface themes.
+### Implemented in Phase 1 (`:core:model`, `:core:common`, `:core:designsystem`, `:database`, `:app`)
+- Gradle Kotlin DSL + Gradle `9.5.0` Wrapper (`AGP 9.1.1`, built-in Kotlin `2.4.20`, `KSP 2.3.6`).
+- Pure Kotlin domain models, `ContentIdentity`, `ArabicNormalizer`, and literal URL/filename validators (`InputValidators` with `fc*`/`fd*` DNS fix in PR `#1`).
+- Editorial Material 3 theme (`Warm Light`, `Obsidian Dark`, `AMOLED Black`, Android 12+ dynamic color).
+- Room `2.8.5` schema v1 (`11` normalized tables exported to `database/schemas/.../1.json`) and DataStore `1.2.1` preferences.
+- Adaptive `NavigationBar` / `NavigationRail` shell with **5 destinations** (`Home`, `Discover`, `Library`, `Downloads`, `Settings`) plus `Repositories` and `Extensions` sub-screens.
+- Bilingual **Arabic (`ar` RTL)** and **English (`en` LTR)** resources (including all 6 Arabic plural categories) with reactive in-app switching.
+- Real Android CI workflow (`.github/workflows/android-ci.yml` on PR `#1`) running unit tests (`25/25` passing), `:app:assembleDebug`, and `:app:lintDebug` (`0` errors).
+
+### Planned / Not Yet Implemented (Phases 2–7)
+- **Not functional yet — do not assume implemented:**
+  - **Online search:** `Discover` currently records search history locally in Room; **it does not search online sources.**
+  - **Downloads:** `Downloads` displays storage stats (`StatFs`) and updates Room status on cancel/retry only; **no WorkManager scheduling, cancellation, or file downloading is connected.**
+  - **Repository verification:** `Repositories` stores HTTPS-validated URLs locally in Room only; **no manifest fetching, schema validation, or Ed25519 signature verification exists.**
+  - **Extensions:** **No extension installation, sandbox runtime, or execution exists.**
+  - **Reader engines:** EPUB (`Readium`), PDF, manga/manhwa image reader, and online text reader are **not implemented**.
+  - **Device/emulator verification:** No Android emulator/device smoke tests, Room SQLite DAO/migration tests, or Compose RTL UI instrumented tests have been executed.
+  - **Network SSRF hardening:** Full DNS resolution checks and redirect revalidation (`:core:network`) must be built **before** any remote fetching is enabled (Phase 2).
 
 ---
 
@@ -33,31 +36,32 @@ A modular, offline-capable Android reading platform for **online books, EPUB, PD
 
 This repository is the shared engineering source of truth for:
 
-1. **Project Owner** — Final product, licensing, security, and architectural approvals.
+1. **Project Owner** — Final product, visibility, licensing, security, and architectural approvals (including PR merges).
 2. **Google Antigravity** — Implementation, tooling, build verification, and execution.
 3. **ChatGPT** — Independent architecture review, code review, QA planning, and verification.
 
-See [docs/AI_HANDOFF.md](docs/AI_HANDOFF.md) and [CONTRIBUTING.md](CONTRIBUTING.md) for collaboration rules and review workflows.
+See [docs/AI_HANDOFF.md](docs/AI_HANDOFF.md), [docs/audits/PHASE_1_AUDIT_REPORT.md](docs/audits/PHASE_1_AUDIT_REPORT.md), and [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ---
 
-## Verified Technology Baseline
+## Technology Baseline (Active Phase 1 vs. Candidate Future Phases)
 
-| Layer | Candidate / Choice | Verified Version | License | Min SDK | Status |
-| :--- | :--- | :--- | :--- | :--- | :--- |
-| Language & UI | Kotlin + Jetpack Compose | Kotlin `2.5.x` / Compose BOM `2026.11.01` | Apache-2.0 | 21+ | Baseline |
-| Build Toolchain | AGP + Gradle + JDK | AGP `9.1+` / Gradle `9.5.0` / JDK `17` | Apache-2.0 | — | Baseline |
-| Navigation | Jetpack Navigation 3 | `1.2.2` | Apache-2.0 | 24 | Proposed (ADR-010) |
-| Persistence | Room + DataStore | Room `2.8.5` (or `3.0.3`) / DataStore `1.3.0` | Apache-2.0 | 21–24 | Pending ADR-008 |
-| Background | WorkManager | `2.12.0` | Apache-2.0 | 24 | Baseline |
-| Networking | OkHttp | `5.5.1` | Apache-2.0 | 21+ | Baseline |
-| Images & Zoom | Coil 3 + Telephoto | Coil `3.7.0` / Telephoto `0.19.0` | Apache-2.0 | 24 / 21 | Baseline |
-| EPUB Engine | Readium Kotlin Toolkit | `3.4.0` | BSD-3-Clause | 24 | Accepted (ADR-005) |
-| PDF Engine | Readium PDFium / `androidx.pdf` + `PdfRenderer` | `3.4.0` / `1.0.0-beta01` | BSD-3 / Apache-2.0 | 24 / 31+ | Spike Required (ADR-006) |
-| Extension Sandbox | `quickjs-kt` (+ Declarative JSON) | `1.1.3` / `1.1.4` | Apache-2.0 + MIT | 21+ | Proposed (ADR-003) |
-| DI | Hilt vs Koin | Hilt `2.61` / Koin `4.2.2` | Apache-2.0 | 21+ | Needs Approval (ADR-009) |
+| Layer | Library / Tool | Version | License | Status |
+| :--- | :--- | :--- | :--- | :--- |
+| Build Toolchain | AGP / Gradle / JDK | AGP `9.1.1` / Gradle `9.5.0` / JDK `17` | Apache-2.0 | **Active (Phase 1)** |
+| Language & UI | Kotlin + Compose BOM | Kotlin `2.4.20` / BOM `2025.12.00` (`material3 1.4.0`) | Apache-2.0 | **Active (Phase 1)** — pinned for `compileSdk 36` |
+| Navigation | Navigation Compose | `2.9.6` (type-safe `@Serializable`) | Apache-2.0 | **Active (Phase 1 safe default, `ADR-010`)** |
+| Persistence | Room + KSP + DataStore | Room `2.8.5` / KSP `2.3.6` / DataStore `1.2.1` | Apache-2.0 | **Active (Phase 1, `ADR-008`)** |
+| DI | Manual `AppContainer` | — | — | **Active (Phase 1 safe default, `ADR-009`)** |
+| Background | WorkManager | `2.12.0` (dependency declared; workers pending Phase 6) | Apache-2.0 | **Declared only (Phase 6)** |
+| Networking | OkHttp + MockWebServer | `5.5.1` | Apache-2.0 | **Planned (Phase 2)** |
+| Crypto / Security | Google Tink + Jsoup | Tink (Apache-2.0) / Jsoup (MIT) | Apache-2.0 / MIT | **Planned (Phase 2)** |
+| Extension Sandbox | `quickjs-kt` (+ Declarative JSON) | `1.1.3` / `1.1.4` | Apache-2.0 + MIT | **Planned (Phase 2 spike, `ADR-003`)** |
+| Images & Zoom | Coil 3 + Telephoto | `3.7.0` / `0.19.0` | Apache-2.0 | **Planned (Phase 4)** |
+| EPUB Engine | Readium Kotlin Toolkit | `3.4.0` | BSD-3-Clause | **Planned (Phase 4/5, `ADR-005`)** |
+| PDF Engine | Readium PDFium / `androidx.pdf` + `PdfRenderer` | `3.4.0` / `1.0.0-beta01` | BSD-3 / Apache-2.0 | **Planned (Spike needed, `ADR-006`)** |
 
-> **Note:** Dependency compatibility and 16 KB native page-size compliance (`Pdfium`, `QuickJS`) will be verified in Phase 1 before locking production dependencies.
+> **Note:** `compose-bom:2026.11.01` requires `compileSdk 37`; the current build targets `compileSdk = 36` (`ADR-013`).
 
 ---
 
@@ -70,10 +74,17 @@ Books-Manhwa-Platform/
 ├── CONTRIBUTING.md
 ├── CHANGELOG.md
 ├── .gitignore
+├── .gitattributes
+├── settings.gradle.kts / build.gradle.kts / gradle.properties / gradlew(.bat)
+├── gradle/
+│   ├── libs.versions.toml
+│   └── wrapper/
 ├── .github/
 │   ├── ISSUE_TEMPLATE/
 │   ├── pull_request_template.md
 │   └── workflows/
+│       ├── docs-and-schema-check.yml   # Docs, JSON schemas, YAML & secret scan
+│       └── android-ci.yml              # Unit tests, assembleDebug & lintDebug (PR #1)
 ├── docs/
 │   ├── PROJECT_OVERVIEW.md
 │   ├── PROJECT_ARCHITECTURE.md
@@ -85,21 +96,24 @@ Books-Manhwa-Platform/
 │   ├── DEVELOPMENT_ROADMAP.md
 │   ├── TESTING_STRATEGY.md
 │   ├── DECISIONS.md
-│   └── AI_HANDOFF.md
-├── app/                     # Android application entry point & navigation host
-├── core/                    # Shared models, design system, security, network primitives
-├── database/                # Room database, FTS indices, DAOs, DataStore preferences
-├── repository/              # Source repository registry, manifest sync, health checks
-├── extensions/              # Extension API contracts & sandboxed capability runtime
-├── catalog/                 # Unified search, discovery, work details, bookmarks
-├── books/                   # Books domain & online text/novel flows
-├── manhwa/                  # Manga & manhwa series/chapter domain flows
-├── reader-epub/             # Readium EPUB adapter & Compose reader UI
-├── reader-pdf/              # PDF engine abstraction & Compose PDF reader UI
-├── reader-comics/           # Manga/manhwa image tiling & RTL/LTR/Webtoon reader UI
-├── downloads/               # WorkManager download queue & offline package manager
-├── sync/                    # Offline-first backup/export/import & future sync ports
-└── official-repository/     # Official repository JSON schemas & index governance
+│   ├── AI_HANDOFF.md
+│   ├── PHASE_2_IMPLEMENTATION_PLAN.md
+│   └── audits/
+│       └── PHASE_1_AUDIT_REPORT.md
+├── app/                     # Active (Phase 1): shell, navigation, 5 screens, EN/AR
+├── core/                    # Active (Phase 1): model, common, designsystem (network/security Phase 2)
+├── database/                # Active (Phase 1): Room v1 (11 tables), DAOs, DataStore
+├── repository/              # Charter only (Phase 2)
+├── extensions/              # Charter only (Phase 2)
+├── catalog/                 # Charter only (Phase 3)
+├── books/                   # Charter only (Phase 3)
+├── manhwa/                  # Charter only (Phase 4)
+├── reader-epub/             # Charter only (Phase 4/5)
+├── reader-pdf/              # Charter only (Phase 4/5)
+├── reader-comics/           # Charter only (Phase 4/5)
+├── downloads/               # Charter only (Phase 6)
+├── sync/                    # Charter only (Phase 6)
+└── official-repository/     # Schemas only (no bundles or private keys)
 ```
 
 ---
@@ -108,20 +122,22 @@ Books-Manhwa-Platform/
 
 | Document | Scope |
 | :--- | :--- |
-| [Project Overview](docs/PROJECT_OVERVIEW.md) | Vision, requirements, collaborator workflow, environment & stack matrix |
-| [Project Architecture](docs/PROJECT_ARCHITECTURE.md) | Module boundaries, Clean Architecture layers, DI, Navigation 3, RTL/LTR model |
-| [Database Schema](docs/DATABASE_SCHEMA.md) | Room entities, FTS4 search, DataStore schemas, migrations |
-| [Extension API Spec](docs/EXTENSION_API_SPEC.md) | Sandboxed runtime, `ExtensionApi` contracts, host broker, `.bmext` bundle format |
-| [Repository Spec](docs/REPOSITORY_SPEC.md) | Official & external repos, manifests, versioning, compatibility, auto-updates |
-| [Security Model](docs/SECURITY_MODEL.md) | Threat model, Ed25519 trust chain, SSRF/Zip-Slip defense, content isolation |
-| [UI/UX Spec](docs/UI_UX_SPEC.md) | Material 3 themes, EN/AR bilingual RTL/LTR layout rules, reader UX |
-| [Development Roadmap](docs/DEVELOPMENT_ROADMAP.md) | Phase 0 through Phase 7 execution plan & ChatGPT review gates |
-| [Testing Strategy](docs/TESTING_STRATEGY.md) | Unit, Room migration, WorkManager, RTL Compose UI, reader & security tests |
-| [Architecture Decisions](docs/DECISIONS.md) | Formal ADR log (`ADR-001` through `ADR-012`) & open questions |
-| [AI Handoff](docs/AI_HANDOFF.md) | Live status, latest commit state, pending approvals, ChatGPT review instructions |
+| [AI Handoff](docs/AI_HANDOFF.md) | Live status, commits, CI checks, limitations, review checklist |
+| [Phase 1 Audit Report](docs/audits/PHASE_1_AUDIT_REPORT.md) | Independent review record, PR `#1` fixes, limitations, exit gate |
+| [Phase 2 Implementation Plan](docs/PHASE_2_IMPLEMENTATION_PLAN.md) | Technical plan for secure HTTP, repos, Extension API, sandbox & tests |
+| [Project Overview](docs/PROJECT_OVERVIEW.md) | Vision, collaborator workflow, environment & dependency matrix |
+| [Project Architecture](docs/PROJECT_ARCHITECTURE.md) | Module boundaries, Clean Architecture layers, DI, RTL/LTR model |
+| [Database Schema](docs/DATABASE_SCHEMA.md) | Implemented Room v1 schema (`11` tables) & future FTS/Tink plans |
+| [Extension API Spec](docs/EXTENSION_API_SPEC.md) | Sandboxed runtime, `ExtensionApi` contracts, host broker, `.bmext` format |
+| [Repository Spec](docs/REPOSITORY_SPEC.md) | Official & external repos, manifests, compatibility, auto-updates |
+| [Security Model](docs/SECURITY_MODEL.md) | Threat model, Ed25519 trust chain, SSRF/Zip-Slip defense, isolation |
+| [UI/UX Spec](docs/UI_UX_SPEC.md) | Material 3 themes, EN/AR RTL/LTR layout rules, planned reader UX |
+| [Development Roadmap](docs/DEVELOPMENT_ROADMAP.md) | Phase 0 through Phase 7 execution plan & review gates |
+| [Testing Strategy](docs/TESTING_STRATEGY.md) | Current Phase 1 unit tests vs. planned integration/security/UI tests |
+| [Architecture Decisions](docs/DECISIONS.md) | Formal ADR log (`ADR-001` through `ADR-013`) & open decisions |
 
 ---
 
 ## License
 
-Provisional **Apache License 2.0** (see [LICENSE](LICENSE)) pending final owner sign-off (tracked in `ADR-011`). Repository visibility must remain **PRIVATE** unless explicitly approved by the owner.
+Provisional **Apache License 2.0** (see [LICENSE](LICENSE)) pending final owner sign-off (`ADR-011`). Repository visibility is currently **`PUBLIC`** (`isPrivate: false`); awaiting explicit owner confirmation regarding switching back to **`PRIVATE`**.

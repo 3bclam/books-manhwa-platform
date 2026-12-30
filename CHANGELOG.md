@@ -8,38 +8,41 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
-### Added — Phase 1 (Foundation) — 2026-12-30
+### Current Status Snapshot (2026-12-30)
 
-- Bootstrapped Gradle Kotlin DSL (`settings.gradle.kts`, `build.gradle.kts`, `gradle.properties`, `gradle/libs.versions.toml`) and authentic **Gradle `9.5.0` Wrapper** (`gradlew`, `gradlew.bat`, `gradle/wrapper/*`).
-- Pinned `AGP 9.1.1` (built-in Kotlin), `Kotlin 2.4.20`, `KSP 2.3.6`, `compose-bom:2025.12.00` (targeting locally installed `compileSdk = 36`), `Room 2.8.5`, `DataStore 1.2.1`, `WorkManager 2.12.0`, `Navigation Compose 2.9.6`, `Coroutines 1.10.2`, `Kotlinx Serialization 1.11.0` (`ADR-013`).
-- Implemented `:core:model` (pure JVM domain models, enums, `ContentIdentity` SHA-256 scoping, `AppResult`/`AppError` + unit tests).
-- Implemented `:core:common` (`DispatcherProvider`, `ArabicNormalizer` with diacritic/FTS token sanitization, `InputValidators` enforcing HTTPS-only non-private repo URLs & safe filenames + unit tests).
-- Implemented `:core:designsystem` (editorial Material 3 Warm Light, Obsidian Dark, and AMOLED Black themes, typography/shapes, `EditorialSectionHeader`, `EmptyStateCard`, `StatusPill`).
-- Implemented `:database` with all 10 requested normalized Room entities + `CollectionItemCrossRef` (`11` tables exported to `database/schemas/com.booksmanhwa.platform.database.BooksManhwaDatabase/1.json`), DAOs, `EntityMappers` + unit test, `DataStoreSettingsRepository`, and `RoomLibraryRepository`.
-- Implemented `:app` with manual `AppContainer` DI, edge-to-edge `MainActivity` with reactive EN/AR locale & RTL/LTR mirroring, HTTPS-only `network_security_config.xml`, Android 12+ `data_extraction_rules.xml`, adaptive monochrome launcher icon, responsive `NavigationBar`/`NavigationRail`, type-safe Navigation routes for **Home, Discover, Library, Downloads, Settings**, plus **Repository Manager** and **Extension Manager** sub-screens, full English & Arabic strings (with 6 Arabic plural categories), and `AppUiStateTest`.
+- **Active Phase:** Phase 1 — Foundation complete; PR `#1` (`audit/phase-1-fixes`) open and passing Android CI + Docs CI; awaiting Project Owner merge approval.
+- **Phase 2:** Planning only (`docs/PHASE_2_IMPLEMENTATION_PLAN.md`); **not implemented** until owner and ChatGPT approve the plan.
+- **GitHub Repository:** `https://github.com/3bclam/books-manhwa-platform` — currently **`PUBLIC`** (`isPrivate: false`; awaiting explicit owner confirmation before changing back to `PRIVATE`).
+- **Not Yet Implemented:** Online search execution, WorkManager download scheduling/cancellation, repository manifest fetching/Ed25519 verification, extension install/execution, reader engines, Room SQLite DAO/migration tests, and emulator/device smoke tests.
+
+### Added / Changed — Phase 1 Independent Review Alignment (Branch `docs/phase-1-review-and-phase-2-plan`) — 2026-12-30
+
+- Aligned `README.md`, `docs/AI_HANDOFF.md`, `CHANGELOG.md`, and `docs/TESTING_STRATEGY.md` to report identical Phase 1 status, CI results, and functional limitations.
+- Added `docs/audits/PHASE_1_AUDIT_REPORT.md` recording ChatGPT independent review findings, PR `#1` verification, and tracked limitations.
+- Added `docs/PHASE_2_IMPLEMENTATION_PLAN.md` detailing Workstreams A–F (secure HTTP/SSRF core, manifest/signature verification, official & external repo management, Extension API & permission model, sandboxed runtime/broker, and security tests) plus unresolved architectural decisions. No Phase 2 code implemented.
+
+### Fixed / Added — Phase 1 Audit Fixes (PR `#1`, Branch `audit/phase-1-fixes`, Commit `0278d60`) — 2026-12-30
+
+- Added real Android CI workflow `.github/workflows/android-ci.yml` using preinstalled `sdkmanager` (after `android-actions/setup-android@v3` failed looking for deprecated `tools` package) running unit tests across all active modules, `:app:assembleDebug`, and `:app:lintDebug`.
+- Verified PR `#1` CI checks on GitHub Actions: `android-build-test-lint` (`52771607630`, `pass` in `4m 49s`) and `validate-docs-and-schemas` (`52771607845`, `pass` in `14s`).
+- Fixed `InputValidators.isBlockedLiteralHost` bug where public DNS hostnames starting with `fc`/`fd` were falsely rejected as IPv6 ULAs; added IPv4-mapped IPv6 (`::ffff:...`) private address blocking.
+- Strengthened JVM unit tests from `12` to `25` (`AppViewModelTest`, expanded `EntityMappersTest`, `CoreCommonTest`, `ContentIdentityTest`), all passing locally (`25/25`, `0` failures, `0` errors).
+- Reconciled `docs/AI_HANDOFF.md` with verified live repository state, commit SHAs, and CI separation.
+
+### Added — Phase 1 (Foundation, on `main` at `5b0e842`) — 2026-12-30
+
+- Bootstrapped Gradle Kotlin DSL (`settings.gradle.kts`, `build.gradle.kts`, `gradle.properties`, `gradle/libs.versions.toml`) and **Gradle `9.5.0` Wrapper**.
+- Pinned `AGP 9.1.1` (built-in Kotlin), `Kotlin 2.4.20`, `KSP 2.3.6`, `compose-bom:2025.12.00` (`compileSdk = 36`), `Room 2.8.5`, `DataStore 1.2.1`, `WorkManager 2.12.0` (dependency only; no workers implemented yet), `Navigation Compose 2.9.6`, `Coroutines 1.10.2`, `Kotlinx Serialization 1.11.0` (`ADR-013`).
+- Implemented `:core:model`, `:core:common`, `:core:designsystem`, `:database` (`11` Room tables exported to `database/schemas/com.booksmanhwa.platform.database.BooksManhwaDatabase/1.json`, DataStore settings), and `:app` shell (`Home`, `Discover`, `Library`, `Downloads`, `Settings`, `Repositories`, `Extensions` UI, EN/AR RTL/LTR resources, Warm Light/Obsidian Dark/AMOLED themes).
 - Updated `docs/DECISIONS.md` (`ADR-008`–`ADR-010`, `ADR-013`), `docs/DATABASE_SCHEMA.md`, `docs/UI_UX_SPEC.md`, and module READMEs.
 
-### Added — Phase 0 (Initialization & Architecture) — 2026-12-30
+### Added — Phase 0 (Initialization & Architecture, on `main` at `5b0e842`) — 2026-12-30
 
-- Initialized project workspace structure at `Books-Manhwa-Platform/` with module charters (`app/`, `core/`, `database/`, `repository/`, `extensions/`, `catalog/`, `books/`, `manhwa/`, `reader-epub/`, `reader-pdf/`, `reader-comics/`, `downloads/`, `sync/`, `official-repository/`).
-- Added root governance files: `README.md`, `LICENSE` (provisional Apache-2.0), `CONTRIBUTING.md`, `CHANGELOG.md`, and `.gitignore`.
-- Authored core architecture and specification suite under `docs/`:
-  - `PROJECT_OVERVIEW.md`
-  - `PROJECT_ARCHITECTURE.md`
-  - `DATABASE_SCHEMA.md`
-  - `EXTENSION_API_SPEC.md`
-  - `REPOSITORY_SPEC.md`
-  - `SECURITY_MODEL.md`
-  - `UI_UX_SPEC.md`
-  - `DEVELOPMENT_ROADMAP.md`
-  - `TESTING_STRATEGY.md`
-  - `DECISIONS.md` (`ADR-001` through `ADR-012`)
-  - `AI_HANDOFF.md`
-- Added JSON Schema definitions for repository and extension manifests under `official-repository/schemas/`.
-- Added `.github/ISSUE_TEMPLATE/`, `.github/pull_request_template.md`, and `.github/workflows/docs-and-schema-check.yml`.
+- Created workspace structure, module charters, root governance files (`README.md`, `LICENSE` provisional Apache-2.0, `CONTRIBUTING.md`, `CHANGELOG.md`, `.gitignore`, `.gitattributes`), `docs/*.md` specification suite, `official-repository/schemas/*.json`, `.github/ISSUE_TEMPLATE/`, `.github/pull_request_template.md`, and `.github/workflows/docs-and-schema-check.yml`.
 
-### Pending (Phase 0 External / Phase 1 Gate)
+### Pending / Open Decisions
 
-- Owner approval of open ADRs (`ADR-006`, `ADR-008`, `ADR-009`, `ADR-010`, `ADR-011`, `ADR-012`).
-- Private GitHub repository creation and initial push (pending GitHub authentication & Git author configuration).
-- Independent architecture review by ChatGPT prior to Phase 1 Gradle/Kotlin implementation.
+- Project Owner merge approval for PR `#1` (`audit/phase-1-fixes`) and stacked docs PR (`docs/phase-1-review-and-phase-2-plan`).
+- Explicit owner confirmation on repository visibility (`PUBLIC` vs. returning to `PRIVATE`).
+- Owner + ChatGPT approval of [Phase 2 Technical Implementation Plan](docs/PHASE_2_IMPLEMENTATION_PLAN.md) before writing Phase 2 code.
+- Open ADRs: `ADR-003`, `ADR-004`, `ADR-006`, `ADR-009`, `ADR-010`, `ADR-011`, `ADR-012` (see `docs/DECISIONS.md` and `docs/PHASE_2_IMPLEMENTATION_PLAN.md`).

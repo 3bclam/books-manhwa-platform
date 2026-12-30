@@ -1,119 +1,103 @@
 # AI Collaboration Handoff — Books & Manhwa Platform
 
-> **Purpose:** Self-contained engineering handoff enabling **ChatGPT** (and any new engineering session) to inspect, audit, and review this project strictly from GitHub repository artifacts without access to prior chat transcripts.
+> **Purpose:** Self-contained engineering handoff enabling **ChatGPT** and the **Project Owner** to inspect and audit the project strictly from GitHub artifacts without access to prior chat transcripts.
 
 ---
 
 ## 1. Purpose & Current Project Status
 
-- **Current Phase:** **Phase 1 — Foundation Audit Fixes (Branch `audit/phase-1-fixes` — PR pending review; Phase 2 NOT started)**
-- **Local Build Status:** **GREEN** (`.\gradlew.bat :core:model:test :core:common:test :database:testDebugUnitTest :app:testDebugUnitTest :app:assembleDebug :app:lintDebug` passed with `0` errors).
-- **GitHub Android CI Status:** `.github/workflows/android-ci.yml` added on branch `audit/phase-1-fixes` (runs unit tests, `:app:assembleDebug`, and `:app:lintDebug` on PR/push). Prior green GitHub Actions run (`52766819357`) ran **only** `Docs, Schema & Secrets Hygiene Check`, which does **NOT** compile or test Android code.
-- **Debug APK (local only, gitignored):** `app/build/outputs/apk/debug/app-debug.apk` (`21,526,006` bytes).
+- **Current Phase:** **Phase 1 — Foundation Complete & Reviewed (PR `#1` open, NOT merged; Phase 2 planning ONLY — NO Phase 2 implementation started)**
+- **Independent Review Status:** ChatGPT Phase 1 review completed — PR `#1` passed Android CI (`52771607630`) and Docs CI (`52771607845`). **Do NOT merge PR `#1` automatically**; waiting for Project Owner merge approval.
+- **Stacked Documentation Branch:** `docs/phase-1-review-and-phase-2-plan` (branched from `audit/phase-1-fixes`) holds aligned docs, [PHASE_1_AUDIT_REPORT.md](audits/PHASE_1_AUDIT_REPORT.md), and [PHASE_2_IMPLEMENTATION_PLAN.md](PHASE_2_IMPLEMENTATION_PLAN.md).
 - **Local Workspace Path:** `C:\Users\ahmed\AI-Command-Center\PROJECTS\Books-Manhwa-Platform`
 - **GitHub Repository URL:** `https://github.com/3bclam/books-manhwa-platform`
-- **Actual Repository Visibility (Verified Live):** **`PUBLIC`** (`isPrivate: false` — changed from `PRIVATE` to `PUBLIC` per an earlier explicit chat request). **Discrepancy / Action Needed:** The Phase 1 audit states the repository is intended to be `PRIVATE`; visibility was **NOT** changed silently during this audit and awaits explicit owner confirmation to switch back to `PRIVATE`.
-- **Remote `main` Commit History (Authoritative):**
-  - `5eabef119a61963ba2786b81de1f7f08fe7fcade` — `chore(init): bootstrap repository with README`
-  - `5b0e842fd2c89d30123c99c128cd1e138929b875` — `feat(init): phase 0 architecture and phase 1 android foundation` (current `main` HEAD)
-- **Local Git Divergence Note:** Pre-upload local commits on `main` (`a881453`, `f45c85a`) differ from remote GitHub `main` (`5eabef1` -> `5b0e842`) because initial upload used the GitHub Git Data API after `git push` hit Windows Schannel CRL revocation failure and missing Git Credential Manager login. Never force push; reconcile cleanly when configuring direct Git credentials.
+- **Actual Repository Visibility (Verified Live):** **`PUBLIC`** (`isPrivate: false` — switched to `PUBLIC` per an earlier explicit chat request). **Discrepancy / Action Needed:** Owner's audit requested `PRIVATE`; visibility was **NOT** changed silently and awaits explicit owner confirmation to switch back to `PRIVATE`.
+- **Authoritative GitHub Branch / Commit History:**
+  - `main`: `5eabef119a61963ba2786b81de1f7f08fe7fcade` (bootstrap README) → `5b0e842fd2c89d30123c99c128cd1e138929b875` (Phase 0 + Phase 1 initial foundation)
+  - `audit/phase-1-fixes` (PR `#1`): `41075b80a75d42e25fd6f732473dd7c2bf4aabf9` → `0278d60b1c9be760dcbdef3c566d0488db80168d` (Android CI fix + test strengthening + handoff reconciliation)
+- **Local Git Divergence Note:** Pre-upload local `main` commits (`a881453`, `f45c85a`) differ from remote GitHub `main` (`5eabef1`, `5b0e842`) because initial upload used the GitHub Git Data API after Windows Schannel CRL failure and missing Git Credential Manager login. Never force push; reconcile cleanly once direct Git auth is configured.
 
 ---
 
 ## 2. Current Architecture, Interfaces & Data Flow
 
-- **Platform & Toolchain (`ADR-013`):** Android-only (`minSdk = 24`, `compileSdk = 36`, `targetSdk = 36`), JDK `17`, Gradle `9.5.0` Wrapper, AGP `9.1.1` (built-in Kotlin), Kotlin `2.4.20`, KSP `2.3.6`, Compose BOM `2025.12.00` (`material3 1.4.0`), Navigation Compose `2.9.6`, Room `2.8.5`, DataStore `1.2.1`, WorkManager `2.12.0`, Coroutines `1.10.2`, Kotlinx Serialization `1.11.0`.
-- **Active Phase 1 Gradle Modules:**
-  - `:core:model` — Pure JVM domain models (`Book`, `Series`, `Chapter`, `RepositoryRecord`, `ExtensionRecord`, `ReadingProgress`, `Bookmark`, `DownloadItem`, `UserCollection`, `SearchHistoryItem`, `UnifiedLibraryItem`, `AppSettings`), `ContentIdentity`, `AppResult`/`AppError`.
-  - `:core:common` — Pure JVM `DispatcherProvider`, `ArabicNormalizer` (diacritic + FTS operator sanitizer), `InputValidators` (HTTPS-only non-private repo URL validation, safe filenames).
-  - `:core:designsystem` — Editorial Material 3 Warm Light, Obsidian Dark, and AMOLED Black themes, typography/shapes, reusable components.
-  - `:database` — `BooksManhwaDatabase` v1 (`11` normalized tables exported to `database/schemas/com.booksmanhwa.platform.database.BooksManhwaDatabase/1.json`, `identityHash = 75ad2212241b66466e9de352c68a2fe2`), DAOs, `EntityMappers`, `DataStoreSettingsRepository`, `RoomLibraryRepository`.
-  - `:app` — Manual `AppContainer` DI (`ADR-009`), edge-to-edge `MainActivity` (reactive EN/AR locale + RTL/LTR mirroring, Android 13+ `LocaleManager`), HTTPS-only `network_security_config.xml`, Android 12+ `data_extraction_rules.xml`, monochrome adaptive icon, responsive `NavigationBar`/`NavigationRail`, **5 main destinations** (`Home`, `Discover`, `Library`, `Downloads`, `Settings`) + `Repositories` & `Extensions` sub-screens, full English & Arabic strings (with 6 Arabic plural categories).
-- **End-to-End Data Flow (Phase 1):** Compose UI -> `AppViewModel` -> `LibraryRepository` / `SettingsRepository` -> Room (`books_manhwa_platform.db`) & DataStore (`user_settings`) -> reactive `Flow` -> `StateFlow<AppUiState>`.
-- **Deferred Modules (Architecture Charters Only):** `:core:network`, `:core:security`, `:repository`, `:extensions` (Phase 2), `:catalog`, `:books` (Phase 3), `:manhwa`, `:reader-epub`, `:reader-pdf`, `:reader-comics` (Phases 4–5), `:downloads` workers & `:sync` (Phase 6).
+### Implemented (Phase 1 Foundation)
+- **Toolchain (`ADR-013`):** Android-only (`minSdk = 24`, `compileSdk = 36`, `targetSdk = 36`), JDK `17`, Gradle `9.5.0` Wrapper, AGP `9.1.1` (built-in Kotlin), Kotlin `2.4.20`, KSP `2.3.6`, Compose BOM `2025.12.00` (`material3 1.4.0`), Navigation Compose `2.9.6`, Room `2.8.5`, DataStore `1.2.1`, Coroutines `1.10.2`, Kotlinx Serialization `1.11.0`. (`WorkManager 2.12.0` is declared as a dependency, **not yet wired to workers**.)
+- **Active Modules:**
+  - `:core:model` — Pure JVM domain models, enums, `ContentIdentity`, `AppResult`/`AppError`.
+  - `:core:common` — Pure JVM `DispatcherProvider`, `ArabicNormalizer`, `InputValidators` (literal URL & filename validation only).
+  - `:core:designsystem` — Editorial Material 3 `Warm Light`, `Obsidian Dark`, and `AMOLED Black` themes and shared components.
+  - `:database` — `BooksManhwaDatabase` v1 (`11` tables exported to `database/schemas/com.booksmanhwa.platform.database.BooksManhwaDatabase/1.json`, `identityHash = 75ad2212241b66466e9de352c68a2fe2`), DAOs, `EntityMappers`, `DataStoreSettingsRepository`, `RoomLibraryRepository`.
+  - `:app` — Manual `AppContainer` DI (`ADR-009`), edge-to-edge `MainActivity` (reactive EN/AR locale + RTL/LTR mirroring, Android 13+ `LocaleManager`), HTTPS-only `network_security_config.xml`, Android 12+ `data_extraction_rules.xml`, monochrome adaptive icon, responsive `NavigationBar`/`NavigationRail`, **5 main destinations** (`Home`, `Discover`, `Library`, `Downloads`, `Settings`) + `Repositories` & `Extensions` sub-screens.
+- **Actual Phase 1 Data Flow:** Compose UI → `AppViewModel` → `RoomLibraryRepository` / `DataStoreSettingsRepository` → local Room DB (`books_manhwa_platform.db`) & DataStore (`user_settings`) → `Flow` → `StateFlow<AppUiState>`.
+
+### Planned / NOT Yet Implemented (Phases 2–7)
+- **Phase 2 (Plan ready, NOT started):** `:core:network` (OkHttp + DNS-rebinding/redirect SSRF defense), `:core:security` (Ed25519 + RFC 8785 JCS + `SafeArchiveExtractor` + HTML sanitizer), `:repository` (manifest fetching, signature checks, health checks), `:extensions:api`, `:extensions:runtime` (QuickJS/declarative sandbox + capability broker).
+- **Phases 3–6:** `:catalog`, `:books`, `:manhwa`, `:reader-epub` (Readium), `:reader-pdf`, `:reader-comics`, `:downloads` (`WorkManager` execution), `:sync`.
 
 ---
 
 ## 3. Completed Tasks
 
-### Phase 0
-- Environment inspection, dependency/license research, full `docs/*.md` specification suite, JSON schemas (`official-repository/schemas/`), `.github/` templates & CI schema check, `.gitignore`, `.gitattributes`, `LICENSE` (provisional Apache-2.0), `CONTRIBUTING.md`, `CHANGELOG.md`.
-
-### Phase 1 — Foundation
-- Bootstrapped Gradle Kotlin DSL + Gradle `9.5.0` Wrapper (`gradlew`, `gradlew.bat`, `gradle/wrapper/*`).
-- Implemented `:core:model`, `:core:common`, `:core:designsystem`, `:database`, and `:app` with zero mock search data, zero fake downloads, and zero dead buttons.
-- Fixed `compose-bom` alignment (`2025.12.00` for `compileSdk 36`; `2026.11.01` requires `compileSdk 37`), added `kotlin.compiler.execution.strategy=in-process` in `gradle.properties` to prevent Windows Kotlin daemon stalls, fixed deprecated `LibraryBooks` icon to `Icons.AutoMirrored.*`, disabled Play App Bundle language splitting, wired accessible Discover search icon button and Settings clear-history snackbar, added `data_extraction_rules.xml` and monochrome adaptive icon.
-- Aligned `docs/DECISIONS.md` (`ADR-008`–`ADR-010`, `ADR-013`), `docs/DATABASE_SCHEMA.md`, `docs/UI_UX_SPEC.md`, `docs/PROJECT_OVERVIEW.md`, `CHANGELOG.md`, and module READMEs.
-
-### Phase 1 Audit Fixes (`audit/phase-1-fixes`)
-- Added real Android CI workflow `.github/workflows/android-ci.yml` running unit tests across all active modules, `:app:assembleDebug`, and `:app:lintDebug` with artifact uploads.
-- Fixed bug in `InputValidators.isBlockedLiteralHost`: required `:` for IPv6 ULA prefix checks so valid public hostnames starting with `fc`/`fd` (e.g., `fcbooks.example.org`) are not falsely rejected; also blocked IPv4-mapped IPv6 (`::ffff:...`) private literals.
-- Strengthened unit tests from `12` to `25` covering real behavior (`AppViewModelTest` with in-memory fakes and `StandardTestDispatcher`, expanded `EntityMappersTest` including corrupt JSON/unknown enum fallbacks, expanded `CoreCommonTest` IPv4/IPv6/tatweel checks, expanded `ContentIdentityTest` blank-input & hex format checks).
-- Corrected outdated/contradictory status, visibility, commit SHA, and CI claims in `docs/AI_HANDOFF.md`.
+- **Phase 0:** Docs suite, JSON schemas (`official-repository/schemas/`), `.github/` templates, `docs-and-schema-check.yml`, `.gitignore`, `.gitattributes`, `LICENSE` (provisional Apache-2.0).
+- **Phase 1 (on `main` `5b0e842`):** Gradle `9.5.0` wrapper, `:core:model`, `:core:common`, `:core:designsystem`, `:database` (`11` tables), `:app` (`5` destinations, EN/AR RTL, themes, local storage/history/collection/repo CRUD UI).
+- **Phase 1 Audit Fixes (PR `#1`, `0278d60`):** Real `.github/workflows/android-ci.yml`, `InputValidators` `fc*`/`fd*` DNS bug fix + `::ffff:` IPv4-mapped IPv6 blocking, unit tests upgraded from `12` to `25`, initial handoff reconciliation.
+- **Independent Review Alignment (`docs/phase-1-review-and-phase-2-plan`):** Reconciled `README.md`, `AI_HANDOFF.md`, `CHANGELOG.md`, `TESTING_STRATEGY.md`; authored [PHASE_1_AUDIT_REPORT.md](audits/PHASE_1_AUDIT_REPORT.md) and [PHASE_2_IMPLEMENTATION_PLAN.md](PHASE_2_IMPLEMENTATION_PLAN.md). **Zero Phase 2 code written.**
 
 ---
 
-## 4. Verification Results (Phase 1 Audit)
+## 4. Verification Results (Exact & Separated)
 
-- **Local Unit Tests Executed (`25/25` passed, `0` failures, `0` errors, `0` skipped):**
-  - `com.booksmanhwa.platform.core.model.ContentIdentityTest`: `8/8`
-  - `com.booksmanhwa.platform.core.common.CoreCommonTest`: `7/7`
-  - `com.booksmanhwa.platform.database.mapper.EntityMappersTest`: `4/4`
-  - `com.booksmanhwa.platform.ui.AppUiStateTest`: `2/2`
-  - `com.booksmanhwa.platform.ui.AppViewModelTest`: `4/4`
-- **Local APK Assembly:** `:app:assembleDebug` succeeded (`app/build/outputs/apk/debug/app-debug.apk`, `21,526,006` bytes).
-- **Local Android Lint:** `:app:lintDebug` passed with `0` errors (`20` warnings: `18` newer-version hints + `2` minSdk notices for `localeConfig` and `dataExtractionRules`).
-- **Room Schema Export:** `database/schemas/com.booksmanhwa.platform.database.BooksManhwaDatabase/1.json` generated cleanly (`11` tables).
-- **GitHub Actions History:**
-  - `Docs, Schema & Secrets Hygiene Check` (`52766819357` on `main` `5b0e842`): `success` — **docs/JSON/YAML/secrets only, NOT an Android build**.
-  - `Android CI (Build, Unit Tests & Lint)`: added in `.github/workflows/android-ci.yml`; inspect PR checks for live GitHub Actions result.
-- **NOT Executed:** Room SQLite query/DAO/migration tests (no Robolectric/`room-testing`/emulator configured yet), Compose UI RTL instrumented tests, and device launch smoke test.
+- **Local Gradle Verification (on `audit/phase-1-fixes`):** `.\gradlew.bat :core:model:test :core:common:test :database:testDebugUnitTest :app:testDebugUnitTest :app:assembleDebug :app:lintDebug --no-daemon --console=plain` → **`BUILD SUCCESSFUL` (`3m 2s`)**.
+  - **Unit Tests:** **`25/25` passed** (`ContentIdentityTest 8/8`, `CoreCommonTest 7/7`, `EntityMappersTest 4/4`, `AppUiStateTest 2/2`, `AppViewModelTest 4/4`).
+  - **Debug APK (local, gitignored):** `app/build/outputs/apk/debug/app-debug.apk` (`21,526,006` bytes).
+  - **Lint:** `0` errors, `20` warnings (`18` newer-version hints + `2` minSdk notices).
+- **GitHub Actions on PR `#1` (`0278d60`):**
+  - `Android CI (Build, Unit Tests & Lint)` (`52771607630`): **`pass` (`4m 49s`)**.
+  - `Docs, Schema & Secrets Hygiene Check` (`52771607845`): **`pass` (`14s`)** — *docs/JSON/YAML/secrets ONLY, NOT an Android build*.
+- **NOT Executed:** Room SQLite DAO/constraint/migration tests, WorkManager worker tests, Compose UI RTL instrumented tests, device/emulator smoke tests, network SSRF/DNS-rebinding tests, and crypto/sandbox tests.
 
 ---
 
-## 5. Pending Tasks, Blockers & Open Approvals
+## 5. Known Functional Limitations (Tracked from Independent Review)
 
-### External Setup Status
-1. GitHub repository `https://github.com/3bclam/books-manhwa-platform` exists and is currently **`PUBLIC`** (`isPrivate: false`). **Awaiting explicit owner confirmation before changing visibility back to `PRIVATE`.**
-2. Local repo `user.name` (`3bclam`) and `user.email` (`306449479+3bclam@users.noreply.github.com`) are configured locally inside the project.
-3. Optional: Configure local Git Credential Manager login + `http.schannelCheckRevoke=false` (if your network blocks Windows Schannel CRL checks) for direct `git pull`/`git push`.
-4. Review and merge PR from `audit/phase-1-fixes` into `main` once `Android CI` is green.
-
-### Open ADRs (`docs/DECISIONS.md`)
-- **`ADR-006`:** PDF engine choice (`readium-adapter-pdfium` 16 KB `.so` spike vs `androidx.pdf` + `PdfRenderer`).
-- **`ADR-009`:** Confirm keeping manual `AppContainer` DI vs migrating to Hilt `2.61` or Koin `4.2.2`.
-- **`ADR-010`:** Confirm keeping Navigation Compose `2.9.6` vs upgrading to Navigation 3 (`1.2.2`).
-- **`ADR-011`:** Confirm provisional Apache License 2.0 in `LICENSE`.
-- **`ADR-012`:** Confirm local backup/restore first before choosing a cloud sync backend.
-
-### Next Phase — Phase 2 (Repository System & Secure Extension Runtime)
-- Implement `:core:network` (OkHttp `5.5.1`, HTTPS-only SSRF DNS/redirect guard), `:core:security` (Ed25519 + RFC 8785 JCS + `SafeArchiveExtractor` + HTML sanitizer), `:repository`, `:extensions:api`, and `:extensions:runtime` (`quickjs-kt` sandbox + declarative pipeline + permission-escalation update block + 16 KB ELF alignment check).
-- Wire remote manifest fetching, signature verification, and repository health checks into `RepositoriesScreen` and `ExtensionsScreen`.
+1. **Search is local-history only:** `Discover` records queries in Room; it **does not search online sources**.
+2. **Downloads are DB-status only:** Cancel/retry update `DownloadEntity.status` in Room only; **no WorkManager scheduling, cancellation, or file downloading is connected**.
+3. **Repositories are local URL records only:** Adding an external repository validates URL syntax and stores the URL in Room; **no manifest fetching, schema validation, or Ed25519 verification exists**.
+4. **Extensions are unimplemented:** Extension installation, signature checking, sandboxing, and execution **do not exist**.
+5. **No emulator/device smoke tests executed:** Runtime launch, Compose rendering, RTL mirroring, and `LocaleManager` behavior are unverified on Android hardware/emulators.
+6. **Incomplete SSRF defense:** `InputValidators` checks literal strings only; **DNS resolution checks (anti-DNS-rebinding) and redirect revalidation MUST be implemented in `:core:network` before remote fetching is enabled.**
 
 ---
 
-## 6. Known Issues & Limitations
+## 6. Pending Approvals & Unresolved Decisions
 
-- `RepositoriesScreen` registers HTTPS-validated local `RepositoryEntity` rows only; remote index sync, Ed25519 verification, and extension install/update arrive in Phase 2.
-- `DiscoverScreen` records/filters local search history and filter chips only; online extension search arrives in Phases 2–3.
-- `DownloadsScreen` displays real storage stats and Room queue filters; WorkManager download execution arrives in Phase 6.
-- No emulator/instrumented tests executed yet (JVM unit tests + static lint + APK build only).
-- `compose-bom:2026.11.01` requires `compileSdk 37`; local SDK provides `android-35` and `android-36`, so Phase 1 pins `compose-bom:2025.12.00`.
+1. **Merge Approval:** PR `#1` (`audit/phase-1-fixes`) and stacked docs PR (`docs/phase-1-review-and-phase-2-plan`).
+2. **Repository Visibility:** Confirm whether to switch `3bclam/books-manhwa-platform` back from **`PUBLIC`** to **`PRIVATE`**.
+3. **Phase 2 Plan Approval:** Owner + ChatGPT approval of [PHASE_2_IMPLEMENTATION_PLAN.md](PHASE_2_IMPLEMENTATION_PLAN.md) before any Phase 2 code starts.
+4. **Unresolved Architectural Decisions ([DECISIONS.md](DECISIONS.md)):**
+   - `ADR-003` — Confirm `quickjs-kt` (+ declarative JSON pipeline + optional `isolatedProcess`) vs. pure-JVM Wasm (`Chicory`/`Endive`) fallback if 16 KB ELF alignment fails.
+   - `ADR-004` — Confirm Ed25519 + RFC 8785 JCS + Tink trust chain, pinned official key location, and TOFU rotation rules.
+   - `ADR-006` — PDF engine (`readium-adapter-pdfium` 16 KB spike vs. `androidx.pdf` + `PdfRenderer`).
+   - `ADR-009` — Keep manual `AppContainer` DI vs. migrate to Hilt `2.61` or Koin `4.2.2`.
+   - `ADR-010` — Keep Navigation Compose `2.9.6` vs. migrate to Navigation 3 (`1.2.2`).
+   - `ADR-011` — Final license choice (provisional Apache-2.0 in `LICENSE`).
+   - `ADR-012` — Local backup/restore first vs. specific cloud sync provider.
+   - **Official Repository Hosting & Offline Signing Key Process** — Host URL, CDN/GitHub Releases distribution, and offline Ed25519 key custody.
 
 ---
 
 ## 7. Dependencies & Security Considerations
 
-- **Runtime Hygiene:** Zero telemetry SDKs, `usesCleartextTraffic="false"`, `allowBackup="false"`, `dataExtractionRules` excluding cloud/transfer backups, `local.properties` and build outputs excluded by `.gitignore`.
-- **No Untrusted Code Execution:** Arbitrary `.dex` loading remains forbidden across all phases.
+- Zero telemetry SDKs; `usesCleartextTraffic="false"`; `allowBackup="false"`; `dataExtractionRules` excludes cloud/device backups; `local.properties`, keystores, and build outputs excluded by `.gitignore`.
+- Non-negotiable invariant: **never load arbitrary `.dex` code**, never grant unrestricted network/filesystem access to extensions, and never add fake search results or placeholder downloads.
 
 ---
 
 ## 8. Testing Requirements & ChatGPT Review Instructions
 
-When reviewing Phase 1, ChatGPT should audit:
-1. Room schema `database/schemas/com.booksmanhwa.platform.database.BooksManhwaDatabase/1.json` (foreign keys, `chapterKey` null-safe unique indices, polymorphic `parentItemId` trade-offs).
-2. `InputValidators.validateRepositoryUrl()` and `ArabicNormalizer.sanitizeSearchTokens()` edge cases in `:core:common`.
-3. `MainActivity.kt` locale/RTL handling (`createConfigurationContext` + `LocaleManager` on API 33+ and `LocalLayoutDirection`).
-4. Empty-state honesty & button wiring across all 5 main screens + `Repositories` / `Extensions`.
-5. Readiness to start Phase 2 (`:core:network`, `:core:security`, `:repository`, `:extensions`).
+For the next review gate, ChatGPT should review:
+1. Consistency across `README.md`, `docs/AI_HANDOFF.md`, `CHANGELOG.md`, and `docs/TESTING_STRATEGY.md`.
+2. Completeness and accuracy of [PHASE_1_AUDIT_REPORT.md](audits/PHASE_1_AUDIT_REPORT.md).
+3. Security rigor, DNS-rebinding/redirect handling, module boundaries, PR slicing (`PR-2A`..`PR-2F`), and test matrix in [PHASE_2_IMPLEMENTATION_PLAN.md](PHASE_2_IMPLEMENTATION_PLAN.md).
+4. Explicit sign-off on unresolved ADRs (`ADR-003`, `ADR-004`, `ADR-009`, `ADR-010`, `ADR-011`) and official repository key custody before Phase 2 starts.
