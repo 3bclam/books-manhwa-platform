@@ -80,6 +80,17 @@ class BooksManhwaDatabaseTest {
     }
 
     @Test
+    fun observeLatestForItemBreaksTimestampTiesDeterministicallyByProgressIdDesc() = runTest {
+        db.readingProgressDao().upsert(progress("p_a", "MANHWA", "s1", "ch1", 10f, 500L))
+        db.readingProgressDao().upsert(progress("p_c", "MANHWA", "s1", "ch3", 30f, 500L))
+        db.readingProgressDao().upsert(progress("p_b", "MANHWA", "s1", "ch2", 20f, 500L))
+
+        val latest = db.readingProgressDao().observeLatestForItem("MANHWA", "s1").first()
+        assertEquals("p_c", latest?.progressId)
+        assertEquals(30f, latest?.percentComplete ?: -1f, 0.001f)
+    }
+
+    @Test
     fun observeLatestPerItemIsolatesDistinctItemsAndContentTypes() = runTest {
         // Same itemId across different contentTypes must remain independent.
         db.readingProgressDao().upsert(progress("p_book_1", "BOOK", "shared", "ch1", 10f, 100L))

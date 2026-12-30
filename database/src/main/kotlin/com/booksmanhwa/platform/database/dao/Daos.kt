@@ -135,7 +135,7 @@ interface ReadingProgressDao {
     )
     fun observeLatestPerItem(): Flow<List<ReadingProgressEntity>>
 
-    @Query("SELECT * FROM reading_progress WHERE contentType = :contentType AND itemId = :itemId ORDER BY updatedAtEpochMs DESC LIMIT 1")
+    @Query("SELECT * FROM reading_progress WHERE contentType = :contentType AND itemId = :itemId ORDER BY updatedAtEpochMs DESC, progressId DESC LIMIT 1")
     fun observeLatestForItem(contentType: String, itemId: String): Flow<ReadingProgressEntity?>
 
     @Upsert
