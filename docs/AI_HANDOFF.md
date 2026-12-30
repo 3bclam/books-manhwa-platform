@@ -8,7 +8,7 @@
 
 - **Current Phase:** **Phase 1 — Foundation Complete & Reviewed (PR `#1` open, NOT merged; Phase 2 planning ONLY — NO Phase 2 implementation started)**
 - **Independent Review Status:** ChatGPT Phase 1 review completed — PR `#1` passed Android CI (`52771607630`) and Docs CI (`52771607845`). **Do NOT merge PR `#1` automatically**; waiting for Project Owner merge approval.
-- **Stacked Documentation Branch:** `docs/phase-1-review-and-phase-2-plan` (branched from `audit/phase-1-fixes`) holds aligned docs, [PHASE_1_AUDIT_REPORT.md](audits/PHASE_1_AUDIT_REPORT.md), and [PHASE_2_IMPLEMENTATION_PLAN.md](PHASE_2_IMPLEMENTATION_PLAN.md).
+- **Stacked Documentation Branch (PR `#2`):** `docs/phase-1-review-and-phase-2-plan` (targeting `audit/phase-1-fixes`) holds aligned docs, [PHASE_1_AUDIT_REPORT.md](audits/PHASE_1_AUDIT_REPORT.md), and the revised [PHASE_2_IMPLEMENTATION_PLAN.md](PHASE_2_IMPLEMENTATION_PLAN.md). **Important CI status:** **PR `#2` has NO GitHub Actions CI verification yet**, because both `.github/workflows/*.yml` trigger `pull_request` events targeting `main` only. Keep stacked strategy for now; after the owner merges PR `#1` into `main`, retarget PR `#2` to `main` and verify `Docs, Schema & Secrets Hygiene Check` actually runs and passes before merging PR `#2`. Do **not** claim PR `#2` CI passed beforehand.
 - **Local Workspace Path:** `C:\Users\ahmed\AI-Command-Center\PROJECTS\Books-Manhwa-Platform`
 - **GitHub Repository URL:** `https://github.com/3bclam/books-manhwa-platform`
 - **Actual Repository Visibility (Verified Live):** **`PUBLIC`** (`isPrivate: false` — switched to `PUBLIC` per an earlier explicit chat request). **Discrepancy / Action Needed:** Owner's audit requested `PRIVATE`; visibility was **NOT** changed silently and awaits explicit owner confirmation to switch back to `PRIVATE`.
@@ -70,20 +70,28 @@
 
 ---
 
-## 6. Pending Approvals & Unresolved Decisions
+## 6. Confirmed Decisions vs. Unresolved ADRs & Pending Approvals
 
-1. **Merge Approval:** PR `#1` (`audit/phase-1-fixes`) and stacked docs PR (`docs/phase-1-review-and-phase-2-plan`).
-2. **Repository Visibility:** Confirm whether to switch `3bclam/books-manhwa-platform` back from **`PUBLIC`** to **`PRIVATE`**.
-3. **Phase 2 Plan Approval:** Owner + ChatGPT approval of [PHASE_2_IMPLEMENTATION_PLAN.md](PHASE_2_IMPLEMENTATION_PLAN.md) before any Phase 2 code starts.
-4. **Unresolved Architectural Decisions ([DECISIONS.md](DECISIONS.md)):**
-   - `ADR-003` — Confirm `quickjs-kt` (+ declarative JSON pipeline + optional `isolatedProcess`) vs. pure-JVM Wasm (`Chicory`/`Endive`) fallback if 16 KB ELF alignment fails.
-   - `ADR-004` — Confirm Ed25519 + RFC 8785 JCS + Tink trust chain, pinned official key location, and TOFU rotation rules.
-   - `ADR-006` — PDF engine (`readium-adapter-pdfium` 16 KB spike vs. `androidx.pdf` + `PdfRenderer`).
+### Confirmed / Baseline Decisions
+- **`ADR-001` (Confirmed):** Android-only, Kotlin, Jetpack Compose, Modular Clean Architecture.
+- **`ADR-005` (Accepted baseline):** Readium Kotlin Toolkit `3.4.0` for EPUB (Phase 4/5).
+- **`ADR-013` (Accepted Phase 1 baseline):** 5 main destinations (`Home`, `Discover`, `Library`, `Downloads`, `Settings`), split `BookEntity`/`SeriesEntity`, `compose-bom:2025.12.00` pinned for `compileSdk 36`.
+- **PR `#2` Review Directives (Confirmed):** `DECLARATIVE_PIPELINE` is default/first shippable runtime; QuickJS is optional and gated by memory/stability/16 KB checks; no mandatory `isolatedProcess` per extension; `AUTH_USER_COOKIE` is deferred from v1; redirect credential stripping on any origin change (scheme, host, port); reject all non-global-unicast and special-purpose IPv4/IPv6 + transition addresses.
+
+### Pending Approvals & Unresolved ADRs ([DECISIONS.md](DECISIONS.md))
+1. **Merge Approval:** Do **NOT** merge PR `#1` (`audit/phase-1-fixes`) or PR `#2` (`docs/phase-1-review-and-phase-2-plan`). After owner merges PR `#1`, retarget PR `#2` to `main` and verify Docs CI.
+2. **Repository Visibility (`GOV-01`):** Currently **`PUBLIC`** (`isPrivate: false`); awaiting explicit owner confirmation regarding switching back to **`PRIVATE`**.
+3. **Phase 2 Plan Approval:** Owner + ChatGPT approval of revised [PHASE_2_IMPLEMENTATION_PLAN.md](PHASE_2_IMPLEMENTATION_PLAN.md) before any Phase 2 code starts.
+4. **Unresolved ADRs & Decisions:**
+   - `ADR-003` — Formalize low-RAM PSS thresholds for optional QuickJS spike and `Chicory`/`Endive` Wasm contingency.
+   - `ADR-004` — Finalize Ed25519 + RFC 8785 JCS + Tink trust chain & TOFU key rotation policy.
+   - `OFF-KEY` — Official repository hosting URL & offline Ed25519 signing-key custody process.
+   - `TEST-SQL` — Confirm `Robolectric` + `androidx.room:room-testing` in CI vs. emulator-only SQLite tests.
+   - `ADR-006` — PDF engine (`readium-adapter-pdfium` 16 KB spike vs. `androidx.pdf` + `PdfRenderer`, Phase 4/5).
    - `ADR-009` — Keep manual `AppContainer` DI vs. migrate to Hilt `2.61` or Koin `4.2.2`.
    - `ADR-010` — Keep Navigation Compose `2.9.6` vs. migrate to Navigation 3 (`1.2.2`).
    - `ADR-011` — Final license choice (provisional Apache-2.0 in `LICENSE`).
-   - `ADR-012` — Local backup/restore first vs. specific cloud sync provider.
-   - **Official Repository Hosting & Offline Signing Key Process** — Host URL, CDN/GitHub Releases distribution, and offline Ed25519 key custody.
+   - `ADR-012` — Local backup/restore first vs. specific cloud sync provider (Phase 6).
 
 ---
 

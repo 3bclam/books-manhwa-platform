@@ -1,14 +1,14 @@
 # Phase 2 Technical Implementation Plan — Repository System & Secure Extension Runtime
 
-> **Status:** **PLAN ONLY — NOT APPROVED / NOT IMPLEMENTED**  
+> **Status:** **PLAN ONLY — REVISED PER PR `#2` REVIEW — NOT APPROVED / NOT IMPLEMENTED**  
 > **Gate:** Zero Phase 2 source code may be written until the **Project Owner** and **ChatGPT** approve this plan and resolve the blocking decisions in Section 8.  
-> **Pre-requisites:** PR `#1` (`audit/phase-1-fixes`) reviewed and merged into `main`.
+> **Pre-requisites:** PR `#1` (`audit/phase-1-fixes`) reviewed and merged by the owner into `main`; PR `#2` retargeted to `main` after PR `#1` merges with Docs CI observed green.
 
 ---
 
 ## 1. Purpose
 
-This document defines the exact module design, public interfaces, security controls, data flow, dependency choices, database compatibility strategy, PR slicing, and verification test matrix for **Phase 2: Secure Networking, Repository Verification, Official/External Repository Management, Extension API, and Sandboxed Extension Runtime**.
+This document defines the exact module design, public interfaces, security controls, low-memory runtime budgets, data flow, dependency plan, PR slicing, and verification test matrix for **Phase 2: Secure Networking, Repository Verification, Official/External Repository Management, Extension API, and Sandboxed Extension Runtime**.
 
 ---
 
@@ -17,21 +17,22 @@ This document defines the exact module design, public interfaces, security contr
 ### Module Additions (Preserving All Existing Phase 1 Code)
 
 ```text
-:core:model        (existing — add manifest/capability/health DTOs only if shared)
-:core:common       (existing — keep InputValidators & ArabicNormalizer intact)
-:core:network      (NEW, Android Library — Workstream A)
-:core:security     (NEW, pure JVM or Android Library w/ Tink — Workstream B)
-:repository        (NEW, Android Library — Workstreams B & C)
-:extensions:api    (NEW, pure Kotlin/JVM, ZERO android.* imports — Workstream D)
-:extensions:runtime(NEW, Android Library — Workstream E)
-:database          (existing — additive non-destructive Room migration only if needed!)
-:app               (existing — wire Repository/Extension UI & AppContainer only in final PR)
+:core:model         (existing — add manifest/capability/health DTOs only if shared)
+:core:common        (existing — keep InputValidators & ArabicNormalizer intact)
+:core:network       (NEW, Android Library — Workstream A)
+:core:security      (NEW, pure JVM or Android Library w/ Tink — Workstream B)
+:repository         (NEW, Android Library — Workstreams B & C)
+:extensions:api     (NEW, pure Kotlin/JVM, ZERO android.* imports — Workstream D)
+:extensions:runtime (NEW, Android Library — Workstream E)
+:database           (existing — additive non-destructive Room migration only if needed)
+:app                (existing — wire Repository/Extension UI & AppContainer only in final PR)
 ```
 
 Strict boundary invariants:
 - `:extensions:api` has **zero** `android.*`, OkHttp, QuickJS, or Room imports.
-- Readers (`:reader-*`) and UI never talk to OkHttp directly for extension traffic; every extension request traverses `HostCapabilityBroker` -> `:core:network`.
+- Readers (`:reader-*`) and UI never talk to OkHttp directly for extension traffic; every extension request traverses `HostCapabilityBroker` → `:core:network`.
 - Arbitrary `.dex` loading (`DexClassLoader`, `InMemoryDexClassLoader`, reflection over downloaded jars) is **strictly forbidden**.
+- No raw cookies, passwords, or tokens are ever exposed to extension code (`AUTH_USER_COOKIE` is **deferred** — see Workstream D).
 
 ---
 
@@ -40,171 +41,161 @@ Strict boundary invariants:
 **Goal:** Build a single hardened `OkHttp` (`5.5.1`) transport layer **before** any repository fetch or extension request is enabled (`LIM-06`).
 
 **Components:**
-1. **`IpAddressPolicy` (pure JVM testable):**
-   - Inspects every `java.net.InetAddress` (IPv4 & IPv6) and blocks:
-     - Loopback (`127.0.0.0/8`, `::1`), unspecified (`0.0.0.0/8`, `::`), multicast (`224.0.0.0/4`, `ff00::/8`).
-     - Private RFC1918 (`10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`).
-     - Link-local (`169.254.0.0/16`, `fe80::/10`) — blocks cloud/device metadata endpoints.
-     - CGNAT (`100.64.0.0/10`), documentation/test nets if appropriate (`192.0.2.0/24`), benchmarking (`198.18.0.0/15`).
-     - IPv6 ULA (`fc00::/7`), site-local (`fec0::/10`), and **IPv4-mapped IPv6 (`::ffff:x.y.z.w`)** unpacked and checked against the IPv4 rules.
+1. **`IpAddressPolicy` (pure JVM testable — default-deny non-global-unicast):**
+   - Rejects **all non-global-unicast and special-purpose IPv4/IPv6 destinations** (IANA Special-Purpose Address Registries, RFC 6890 / RFC 8190), NOT only common RFC1918 ranges:
+     - **IPv4 blocked ranges:**
+       - `0.0.0.0/8` ("this network", RFC 1122 / RFC 791)
+       - `10.0.0.0/8` (Private-Use, RFC 1918)
+       - `100.64.0.0/10` (Shared Address Space / CGNAT, RFC 6598)
+       - `127.0.0.0/8` (Loopback, RFC 1122)
+       - `169.254.0.0/16` (Link-Local / metadata, RFC 3927)
+       - `172.16.0.0/12` (Private-Use, RFC 1918)
+       - `192.0.0.0/24` (IETF Protocol Assignments, RFC 6890)
+       - `192.0.2.0/24` (TEST-NET-1, RFC 5737)
+       - `192.88.99.0/24` (6to4 Relay Anycast deprecated, RFC 7526)
+       - `192.168.0.0/16` (Private-Use, RFC 1918)
+       - `198.18.0.0/15` (Benchmarking, RFC 2544)
+       - `198.51.100.0/24` (TEST-NET-2, RFC 5737)
+       - `203.0.113.0/24` (TEST-NET-3, RFC 5737)
+       - `224.0.0.0/4` (Multicast, RFC 5771)
+       - `240.0.0.0/4` (Reserved for Future Use, RFC 1112) and `255.255.255.255/32` (Limited Broadcast, RFC 919)
+     - **IPv6 posture:** Require strict **Global Unicast (`2000::/3`)**, and **additionally reject** all special-purpose and IPv4/IPv6 transition mechanisms:
+       - `::/128` (Unspecified), `::1/128` (Loopback), `::/96` (Deprecated IPv4-compatible IPv6)
+       - `::ffff:0:0/96` (IPv4-mapped IPv6 — blocked unconditionally in literal URLs; if returned by DNS, unpack lower 32 bits and reject unless public IPv4 — or block outright under strict policy decided in `PR-2A`)
+       - `::ffff:0:0:0/96` (IPv4-translated, RFC 2765)
+       - `64:ff9b::/96` and `64:ff9b:1::/48` (NAT64 translation, RFC 6052 / RFC 8215)
+       - `100::/64` (Discard-Only, RFC 6666)
+       - `2001::/32` (**Teredo** transition tunneling, RFC 4380)
+       - `2001:2::/48` (Benchmarking, RFC 5180)
+       - `2001:10::/28` (ORCHID deprecated) & `2001:20::/28` (ORCHIDv2)
+       - `2001:db8::/32` (Documentation, RFC 3849)
+       - `2002::/16` (**6to4** transition tunneling, RFC 3056)
+       - `fc00::/7` (Unique-Local / ULA, RFC 4193)
+       - `fe80::/10` (Link-Local, RFC 4291)
+       - `fec0::/10` (Deprecated Site-Local, RFC 3879)
+       - `ff00::/8` (Multicast, RFC 4291)
+     - Also rejects non-standard numeric/hex/octal IPv4 literal encodings (e.g., `2130706433`, `0x7f000001`, `0177.0.0.1`).
 2. **`SsrfSafeDns(delegate: Dns, policy: IpAddressPolicy)`:**
    - Resolves hostname **once** per connect attempt.
-   - Rejects the entire resolution (`UnknownHostException` / typed `SecurityException`) if **any** returned IP violates `IpAddressPolicy` (prevents mixed public+private DNS responses).
-   - Returns **only** the verified `List<InetAddress>` so OkHttp connects directly to those checked IPs — eliminating the TOCTOU **DNS rebinding** window between check and socket connect!
-   - Disables DNS caching across untrusted redirects or enforces short TTL validation per request.
-3. **`SafeHttpClientFactory`:**
-   - Forces `ConnectionSpec.MODERN_TLS` (HTTPS only; `cleartext` disabled).
-   - Configures **`followRedirects(false)`** and **`followSslRedirects(false)`**!
-   - Uses an explicit **`BoundedRedirectExecutor`** (max `5` hops) that, on EVERY `301/302/303/307/308`:
-     1. Rejects downgrade from `https://` to `http://` or non-HTTPS schemes (`file://`, `content://`, `data://`).
+   - Rejects the entire resolution (`UnknownHostException` / typed security failure) if **any** returned `InetAddress` violates `IpAddressPolicy` (blocks mixed public + private DNS responses).
+   - Returns **only** the verified `List<InetAddress>` so OkHttp connects directly to those checked IPs — eliminating the TOCTOU **DNS rebinding** window.
+   - Disables stale caching across untrusted redirects.
+3. **`SafeHttpClientFactory` & `BoundedRedirectExecutor` (Redirect Credential Isolation):**
+   - Forces `ConnectionSpec.MODERN_TLS` (HTTPS only; cleartext disabled).
+   - Sets **`followRedirects(false)`** and **`followSslRedirects(false)`**.
+   - Defines canonical origin: **`Origin = (scheme.lowercase(), host.lowercase(), effectivePort)`** (default HTTPS port `443`).
+   - On **every** `301/302/303/307/308` (max `5` hops):
+     1. Rejects non-HTTPS schemes (`http://` downgrade, `file://`, `content://`, `data://`, `ftp://`, `javascript:`).
      2. Rejects embedded userinfo credentials (`user:pass@`).
-     3. Re-checks the redirect hostname against the active `DomainAllowlist` (for extensions, cross-domain redirects to undeclared domains are **rejected**).
-     4. Re-resolves and verifies the target IPs via `SsrfSafeDns`.
-     5. Strips sensitive headers (`Cookie`, `Authorization`) if host changes across subdomains.
+     3. Re-validates the redirect hostname against the active `DomainAllowlist` (for extensions, redirecting to any undeclared domain is **rejected**).
+     4. Re-resolves and verifies **all** target IPs via `SsrfSafeDns` + `IpAddressPolicy`.
+     5. **Credential Stripping:** Strips `Cookie`, `Cookie2`, `Authorization`, and `Proxy-Authorization` headers whenever the redirect changes **origin** (any change in **scheme, hostname, OR port** — including subdomain changes like `a.example.org:443` → `b.example.org:443` or port changes like `example.org:443` → `example.org:8443`). Never forwards credentials to a different origin by default.
    - Enforces hard timeouts (`connectTimeout = 10s`, `readTimeout = 15s`, `callTimeout = 30s`).
-   - Enforces **streaming byte limits** (`CountingBoundedResponseBody`, never reading unbounded `response.body.bytes()` into RAM):
+   - Enforces **streaming byte limits** (never unbounded `.bytes()` into RAM):
      - Repository manifest (`repository.json`): max **`5 MiB`**.
      - Extension bundle (`.bmext`): max **`10 MiB`**.
-     - Extension API HTTP calls: max **`8 MiB`**.
-   - Supports conditional requests (`If-None-Match` / `ETag`) and per-domain token-bucket rate limiting (`maxRequestsPerMinute`, `maxConcurrentRequests`).
+     - Extension API HTTP calls: max **`8 MiB`** (`4 MiB` cap for Jsoup HTML parsing).
+   - Supports conditional requests (`ETag` / `If-None-Match`) and per-domain token-bucket rate limiting.
 
 ---
 
 ### Workstream B — Repository Manifest Fetching, Schema Validation & Signature Verification (`:core:security` + `:repository`)
 
-**Goal:** Guarantee cryptographic integrity, strict schema conformance, and zip safety for every remote manifest and `.bmext` bundle.
-
 **Components (`:core:security`):**
-1. **`JsonCanonicalizer` (RFC 8785 JCS):**
-   - Deterministic canonical serialization for JSON objects (UTF-16 code-unit key sorting, exact ECMAScript number formatting, minimal string escaping) verified against official **RFC 8785 test vectors**.
-   - Produces the exact byte array signed/verified with `signature` field removed.
-2. **`Ed25519SignatureVerifier` (via Google Tink, Apache-2.0):**
-   - Uses Tink `PublicKeyVerify` (`Ed25519Verify`) for full API 24–36 compatibility without relying on API 33+ JCA Ed25519.
-   - Verifies both:
-     - `repository.json` canonical payload against `signing.publicKeyBase64` / pinned key.
-     - Per-entry `.bmext` bundle `sha256` + canonical entry metadata against `bundleSignatureBase64`.
-   - Verifies `previousKeyRotationProof` (signed by the *previously pinned* key) before accepting any key rotation.
-3. **`StreamingSha256Digest`:** Computes lowercase hex SHA-256 while streaming downloaded bytes to a temp file; deletes temp file immediately on mismatch.
-4. **`SafeArchiveExtractor` (`.bmext` Zip Security):**
-   - Rejects entry names containing `..`, leading `/`, Windows `\`, or drive prefixes.
-   - Validates `targetFile.canonicalPath.startsWith(destDir.canonicalPath + File.separator)`.
-   - Rejects symlinks, duplicate entry paths, entries `> 128`, total uncompressed bytes `> 32 MiB`, and compression ratio `> 20:1` (anti-zip-bomb).
-5. **`ManifestSchemaValidator`:**
-   - Strict deserialization (`ignoreUnknownKeys = false` for `schemaVersion == 1` security-critical fields) enforcing every constraint mirrored in `official-repository/schemas/repository-manifest.schema.json` and `extension-manifest.schema.json`:
-     - `schemaVersion == 1`, `manifestVersion == 1`
-     - Reverse-DNS extension IDs, SemVer `versionName`, integer `versionCode >= 1`
-     - `https://` URLs only
-     - `networkDomains`: exact host or `*.subdomain.tld` (rejects `*`, `*.tld`, IPs, empty strings)
-     - `capabilities` restricted to allowlisted enum (`NETWORK_HTTPS`, `HTML_PARSE_HOST`, `EXTENSION_KV_STORE`, `AUTH_USER_COOKIE`)
-     - `sizeBytes` `1..10_485_760`, `sha256` exact 64 lowercase hex chars
-     - Cross-check: inner `extension.json` inside `.bmext` MUST match repository index entry semantically (`id`, `versionCode`, `apiVersion`, `runtimeType`, `permissions`).
-6. **`HtmlSanitizer` (Jsoup Safelist, MIT):**
-   - Prepares safe HTML/text sanitization helper (reused by Phase 3 online book reader and host parsing).
+1. **`JsonCanonicalizer` (RFC 8785 JCS):** Deterministic canonical JSON serializer verified against official RFC 8785 test vectors; hashes the manifest payload with `signature` removed.
+2. **`Ed25519SignatureVerifier` (Google Tink, Apache-2.0):** API 24–36 compatible Ed25519 verification for `repository.json`, per-entry `.bmext` `bundleSignatureBase64`, and `previousKeyRotationProof`.
+3. **`StreamingSha256Digest`:** Streams downloaded `.bmext` bytes to a temp file while hashing; deletes immediately on mismatch.
+4. **`SafeArchiveExtractor` (`.bmext` Zip Safety):** Rejects `..`, leading `/`, `\`, drive prefixes, symlinks, duplicate entries, `> 128` entries, `> 32 MiB` uncompressed total, and compression ratios `> 20:1`; enforces canonical target directory prefix.
+5. **`ManifestSchemaValidator`:** Strict deserialization (`ignoreUnknownKeys = false` on security-critical fields) mirroring `official-repository/schemas/*.json`. Note: **during `PR-2B`/`PR-2C`, update the JSON schemas to defer/remove `AUTH_USER_COOKIE` from v1** (schemas are intentionally unchanged in this docs-only PR).
+6. **`HtmlSanitizer` (Jsoup Safelist, MIT):** Strips scripts, iframes, `on*` attributes, and `javascript:` URIs while keeping safe prose and Arabic `dir="rtl"` attributes.
 
 ---
 
 ### Workstream C — Official & External Repository Management (`:repository` + `:app` UI Wiring)
 
-**Goal:** Replace Phase 1 local-only repository storage behavior with real HTTPS sync, trust pinning, health probes, and safe update planning.
-
-**Trust & Lifecycle Rules:**
-1. **Official Repository (`RepositoryTier.OFFICIAL`):**
-   - Pinned Ed25519 public key compiled into `:core:security` (no private key ever in repo!).
-   - Reserved extension ID namespace: `org.booksmanhwa.ext.*`. External repositories are **hard-blocked** from declaring or updating IDs under that prefix.
-   - Supports key rotation **only** when `previousKeyRotationProof` verifies under the currently pinned key.
-2. **External Repositories (`RepositoryTier.EXTERNAL`):**
-   - Added strictly over HTTPS via user confirmation showing: name, publisher, URL, SHA-256 fingerprint of `signing.publicKeyBase64`, and non-dismissible warning badge (*"External — Not verified by platform owner"*).
-   - **TOFU Pinning:** On first successful verified fetch, pin `signingKeyId` and `signingPublicKeyBase64` into `RepositoryEntity`.
-   - On subsequent fetches: if key changes without valid `previousKeyRotationProof`, mark `health = SIGNATURE_MISMATCH`, block **all** installs/updates from that repo, and alert the user!
-3. **Repository Health Checks:**
-   - Computes `RepositoryHealth`: `HEALTHY` (HTTP 200, valid signature, fresh `generatedAt <= 30d`), `DEGRADED` (latency `> 3000ms` or stale index `> 30d`), `UNREACHABLE` (timeout/DNS/TLS/HTTP error), `SIGNATURE_MISMATCH`, `INCOMPATIBLE` (`schemaVersion` unsupported or `minAppVersionCode > BuildConfig.VERSION_CODE`).
-4. **Anti-Rollback & Permission-Escalation Protection:**
-   - Rejects updates unless `new.versionCode > installed.versionCode` **and** originating `repoId` matches the installed extension's `repoId` (no cross-repo hijacking).
-   - Computes `addedDomains` and `addedCapabilities` diff:
-     - **Unchanged or narrowed permissions:** Eligible for normal update.
-     - **Any expanded domain or capability:** **HALT silent auto-update**, persist `PendingPermissionApproval` status, and require explicit user re-consent displaying exact newly requested domains/capabilities in EN & AR.
-5. **UI Wiring (`RepositoriesScreen` / `ExtensionsScreen`):**
-   - Refresh button + health status pills + trust fingerprint display + last-checked timestamp + error banner.
-   - Browse available extensions from verified manifests, inspect declared permissions before install, install/uninstall/enable/disable actions.
-   - Remove Phase 1 placeholder text (*"Phase 2 sync pending"*) **only** once real verified sync works end-to-end.
-
-**Database Impact (Non-Destructive):**
-- Inspect existing `RepositoryEntity` and `ExtensionEntity` (`v1`): they already include `signingKeyId`, `signingPublicKeyBase64`, `health`, `lastError`, `lastCheckedAtEpochMs`, `requiredPermissionsJson`, `sha256`, `localBundlePath`, `consecutiveFailures`!
-- If new columns are needed (e.g., `etag`, `pendingUpdateJson` for permission-escalation approval, `disabledReason`), add them via an explicit **additive `Migration(1, 2)`** (nullable columns or columns with defaults), export `2.json`, and test migration `1 -> 2` against SQLite! **Zero destructive fallback migrations.**
+1. **Official Repository (`RepositoryTier.OFFICIAL`):** Pinned Ed25519 public key in `:core:security` (no private key ever in Git); reserved `org.booksmanhwa.ext.*` ID namespace; key rotation requires `previousKeyRotationProof` signed by the pinned key.
+2. **External Repositories (`RepositoryTier.EXTERNAL`):** HTTPS-only user confirmation showing publisher, URL, SHA-256 fingerprint of `signing.publicKeyBase64`, and persistent unverified warning banner; **TOFU pinning** on first verified sync; unexpected key change sets `health = SIGNATURE_MISMATCH` and blocks all installs/updates.
+3. **Health Checks:** `HEALTHY`, `DEGRADED` (`> 3000ms` latency or index `> 30d` stale), `UNREACHABLE`, `SIGNATURE_MISMATCH`, `INCOMPATIBLE`.
+4. **Anti-Rollback & Permission-Escalation Protection:** Strictly increasing `versionCode` within the **same** originating `repoId`; any expanded `networkDomains` or `capabilities` halts silent auto-update and requires explicit user approval (`PendingPermissionApproval`).
+5. **Non-Destructive Database Impact:** Reuses Phase 1 `RepositoryEntity` / `ExtensionEntity`. Any newly needed columns (e.g., `etag`, `pendingUpdateJson`, `disabledReason`) use an additive **`Migration(1, 2)`** with exported `2.json` and SQLite migration tests — zero destructive fallback.
 
 ---
 
-### Workstream D — Extension API Contracts & Permission Model (`:extensions:api`)
+### Workstream D — Extension API Contracts & Deferred Authentication (`:extensions:api`)
 
 **Pure Kotlin/JVM module (`zero` Android imports):**
-- `const val CURRENT_EXTENSION_API_VERSION = 1`
-- `const val MIN_SUPPORTED_EXTENSION_API_VERSION = 1`
-- `ExtensionPlugin` interface (`descriptor`, `getCatalogFeed`, `search`, `getWorkDetails`, `getChapters`, `resolveChapterContent`).
-- Typed DTOs matching Phase 0 specs: `ExtensionDescriptor`, `CatalogFeed`, `SearchQuery`, `PagedResult<T>`, `WorkSummary`, `WorkDetails`, `ChapterSummary`, `ChapterPayload` (`ImagePageList`, `TextDocument`, `BinaryAssetDescriptor`).
-- `ExtensionCapability` enum (`NETWORK_HTTPS`, `HTML_PARSE_HOST`, `EXTENSION_KV_STORE`, `AUTH_USER_COOKIE`).
-- `DomainAllowlist` matcher (exact host match or single-level/multi-level `*.example.org` matching subdomains only — rejecting bare `*`, `evil-example.org` suffix spoofing, and trailing-dot tricks).
-- `CompatibilityChecker` (`apiVersion`, `minAppVersionCode`, `maxAppVersionCode`, `runtimeType`).
-- `ExtensionError` sealed hierarchy (`NetworkBlocked`, `PermissionDenied`, `Timeout`, `OutOfMemory`, `MalformedPayload`, `Incompatible`, `Quarantined`, `Cancelled`, `SourceError`).
+- `CURRENT_EXTENSION_API_VERSION = 1`, `MIN_SUPPORTED_EXTENSION_API_VERSION = 1`.
+- `ExtensionPlugin` (`descriptor`, `getCatalogFeed`, `search`, `getWorkDetails`, `getChapters`, `resolveChapterContent`).
+- Typed `ChapterPayload` (`ImagePageList`, `TextDocument`, `BinaryAssetDescriptor`).
+- **Initial v1 Capability Set (`ExtensionCapability`):**
+  - `NETWORK_HTTPS` — host-brokered HTTPS requests strictly restricted to declared `networkDomains`.
+  - `HTML_PARSE_HOST` — bounded native Kotlin/Jsoup CSS selector parsing.
+  - `EXTENSION_KV_STORE` — per-extension isolated key-value storage (`<= 256 KiB`).
+- **Deferred Capability (OUT OF SCOPE for Phase 2 v1):**
+  - **`AUTH_USER_COOKIE` is explicitly DEFERRED** from the initial Extension API v1 capability set.
+  - Extension code MUST **never** receive raw cookies, passwords, or authentication tokens.
+  - Authenticated source support is gated as a **separate future milestone** requiring explicit Project Owner consent and a dedicated credential-isolation ADR & security review (covering origin scoping, logout/revocation, Tink key rotation, and zero-leakage guarantees).
+- `DomainAllowlist` matcher (exact hostname or subdomain-only `*.example.org`; forbids bare `*`, `*.tld`, IPs, and suffix spoofing like `evil-example.org`).
+- `CompatibilityChecker` and typed `ExtensionError` sealed hierarchy.
 
 ---
 
-### Workstream E — Safe Extension Runtime & Capability Broker (`:extensions:runtime`)
+### Workstream E — Low-Memory Safe Extension Runtime & Capability Broker (`:extensions:runtime`)
 
-**Dual Execution Modes (Zero `.dex` Loading):**
-1. **`DECLARATIVE_PIPELINE` (Zero-Code JSON Engine — Ship First):**
-   - Executes validated declarative JSON specs (`request` URL template with URL-encoded placeholders, `method`, `responseType`, CSS/JSONPath extraction mappings) purely in Kotlin via `HostCapabilityBroker` + Jsoup/Kotlinx Serialization.
-   - Zero Turing-complete script execution; zero native binary footprint; ideal for simple open-access/public-domain catalogs.
-2. **`QUICKJS_SANDBOX` (Constrained JS Runtime — Pre-Lock 16 KB Spike Required):**
-   - Uses `io.github.dokar3:quickjs-kt` (`1.1.3`/`1.1.4`, Apache-2.0 + MIT QuickJS) **only after passing the Phase 2 16 KB ELF alignment check** on all packaged `.so` ABIs (`arm64-v8a`, `armeabi-v7a`, `x86_64`) for `targetSdk = 36`.
-   - **Contingency:** If `quickjs-kt` fails 16 KB alignment without custom NDK builds, fall back behind the `:extensions:runtime` interface to pure-JVM WebAssembly (`Chicory`/`Endive`, Apache-2.0) or ship `DECLARATIVE_PIPELINE` first while tracking NDK r27+ QuickJS rebuild!
-   - **Hard Runtime Quotas:**
-     - Memory heap limit: `32 MiB`, stack limit: `512 KiB`.
-     - Wall-clock interrupt timeout: `15 s` per call + coroutine cancellation.
-     - Disable dynamic remote code eval (`eval` / `Function`) in bootstrap preamble.
-     - Zero ambient filesystem, socket, reflection, JNI, or Android `Context` globals.
-3. **`HostCapabilityBroker` (Default-Deny):**
-   - Only binds functions for capabilities explicitly declared in the signed manifest:
-     - `NETWORK_HTTPS` → `host.http.request(...)` routed exclusively through Workstream A (`SafeHttpClientFactory` + extension's `DomainAllowlist` + rate limit + `8 MiB` cap).
-     - `HTML_PARSE_HOST` → `host.html.select(html, selector)` / `text` / `attr` via bounded Jsoup parser (`maxInputBytes = 4 MiB`).
-     - `EXTENSION_KV_STORE` → namespaced per-`extensionId` key-value store capped at `256 KiB` total.
-     - `AUTH_USER_COOKIE` → host injects Tink-encrypted user credentials **only** onto allowlisted domains; **extension code can never read raw cookies/tokens** and response stripping prevents leaking echoed headers into logs.
-4. **Error Isolation & Circuit Breaker:**
-   - Every invocation runs inside `try/catch` + `withTimeout(15_000)` mapping exceptions to `ExtensionError`.
-   - `5` consecutive runtime/timeout/malformed-response faults transition the extension to quarantined (`isEnabled = false`, `consecutiveFailures = 5`, `lastError = ...`) without impacting other extensions or crashing the app.
-5. **Process Isolation Option (External Repos):**
-   - Architectural interface (`SandboxExecutor`) supports binding external extensions inside `<service android:isolatedProcess="true">` over AIDL/Binder (kernel UID/SELinux isolation with zero network/storage permissions in the child process). Evaluate memory cost on low-RAM API 24–28 devices during `PR-2E`.
+**Runtime Priority (Low-Memory-First Strategy):**
+1. **`DECLARATIVE_PIPELINE` — DEFAULT & FIRST Shippable Runtime (Required in Phase 2):**
+   - Zero-code JSON pipeline describing URL templates (URL-encoded parameters), HTTP method, and CSS/JSONPath extraction mappings executed natively in Kotlin via `HostCapabilityBroker` + Jsoup / Kotlinx Serialization.
+   - Zero Turing-complete scripting; zero native `.so` binaries; zero extra VM RAM footprint; safest option for modest Android devices and first legal open-access/public-domain sources.
+2. **`QUICKJS_SANDBOX` — OPTIONAL & Gated (Do NOT Ship by Default in Phase 2):**
+   - **Must remain optional** and behind the `:extensions:runtime` interface (`ExtensionRuntimeEngine`).
+   - Promotion from spike to shippable runtime strictly requires:
+     1. Measured PSS/RAM overhead & GC stability on a low-RAM profile (`2–3 GB` device/emulator).
+     2. Verified **16 KB ELF page-size alignment** across all ABIs (`arm64-v8a`, `armeabi-v7a`, `x86_64`) for `targetSdk = 36`.
+     3. Explicit Owner + ChatGPT approval after spike results.
+   - If `quickjs-kt` fails any gate, remain on `DECLARATIVE_PIPELINE` (and optionally evaluate pure-JVM Wasm `Chicory`/`Endive`).
+3. **Process Isolation Policy (Memory-Aware):**
+   - **Do NOT require `android:isolatedProcess="true"` for every extension.** Each isolated child process adds ~15–25 MB PSS overhead, which degrades performance and causes LMK kills on modest Android devices.
+   - Keep `SandboxExecutor` modular so an **optional, opt-in** isolated process mode can be evaluated in the future strictly for high-risk untrusted extensions without penalizing `DECLARATIVE_PIPELINE` or low-RAM users.
+4. **Memory Budgets & Low-RAM Safeguards:**
+   - Target baseline: modest devices (`2–3 GB` RAM / `ActivityManager.isLowRamDevice()`).
+   - `DECLARATIVE_PIPELINE`: `<= 4 MiB` transient parse heap per call; `4 MiB` max Jsoup HTML input; `max 1` concurrent heavy HTML parse on low-RAM devices (`2` on standard devices).
+   - Optional `QUICKJS_SANDBOX` (if later enabled): **`max 1` active VM instance** on low-RAM devices (no multi-VM pool!), `<= 16 MiB` JS heap cap on low-RAM (`<= 32 MiB` on standard), `512 KiB` stack cap, `15 s` interrupt deadline, and immediate teardown on idle or `ComponentCallbacks2.onTrimMemory` (`TRIM_MEMORY_RUNNING_LOW`, `TRIM_MEMORY_UI_HIDDEN`).
+5. **Default-Deny `HostCapabilityBroker` & Circuit Breaker:**
+   - Only binds `NETWORK_HTTPS`, `HTML_PARSE_HOST`, and `EXTENSION_KV_STORE` when declared in the signed manifest.
+   - `5` consecutive runtime/timeout/malformed-response faults transition the extension to quarantined (`isEnabled = false`, `lastError` persisted).
 
 ---
 
-### Workstream F — Security, Integration & Harness Test Matrix
-
-Every test below MUST exist and pass in CI/locally before Phase 2 exits:
+### Workstream F — Comprehensive Security, Runtime & Low-Memory Test Matrix
 
 | Category | Required Tests |
 | :--- | :--- |
-| **Malicious URLs** | Reject `http://`, `file://`, `content://`, `ftp://`, `javascript:`, `user:pass@host`, `localhost`, `sub.localhost`, `0.0.0.0`, `127.0.0.1`, `10.x`, `172.16-31.x`, `192.168.x`, `100.64.x`, `169.254.169.254`, `[::1]`, `[fe80::1]`, `[fc00::1]`, `[fd12::1]`, `[::ffff:127.0.0.1]`, decimal/hex IP literals; allow `fcbooks.example.org` & `172.32.0.1`. |
-| **DNS Rebinding** | Stub `Dns` returns public IP on call #1 and `127.0.0.1` on call #2 (plus mixed `[public, 127.0.0.1]` response): verify `SsrfSafeDns` blocks mixed responses and binds directly to the verified `InetAddress` without re-resolving on connect. |
-| **Redirect Revalidation** | `MockWebServer`: (a) `https://allowed` → `302` → `http://allowed` (blocked downgrade), (b) `302` → `https://127.0.0.1` (blocked SSRF), (c) `302` → `https://undeclared.example.net` (blocked domain allowlist), (d) `302` loop of `6` hops (blocked max-hops), (e) `302` across subdomains strips `Authorization`/`Cookie`. |
-| **Response Limits & Timeouts** | Oversized manifest (`>5 MiB`), bundle (`>10 MiB`), and extension HTTP body (`>8 MiB`) abort while streaming without OOM; slow server triggers read/call timeout cleanly. |
-| **Crypto & Signatures** | Official RFC 8032 Ed25519 test vectors; official RFC 8785 JCS canonicalization vectors; tampered manifest field fails; single-bit flip in `.bmext` fails SHA-256 & signature; invalid `previousKeyRotationProof` fails; valid rotation proof succeeds; TOFU key mismatch triggers `SIGNATURE_MISMATCH`. |
-| **Archive Attacks** | `.bmext` containing `../evil`, `..\evil`, absolute `/etc/passwd`, symlink entry, `>128` entries, and high-ratio zip bomb (`>32 MiB` uncompressed) all fail with zero writes outside temp dir. |
-| **Permission Escalation & Anti-Rollback** | Update adding 1 domain to `networkDomains` or adding `AUTH_USER_COOKIE` returns `PendingPermissionApproval` and blocks silent install; equal/lower `versionCode` rejected; external repo claiming `org.booksmanhwa.ext.*` or updating an Official extension ID rejected. |
-| **Sandbox Isolation** | Declarative pipeline rejects undeclared host/capability; QuickJS infinite loop (`while(true){}`) terminates `<= 15s + grace`; heap bomb terminates cleanly without crashing host; `host.http.request` to undeclared domain rejected; `5` consecutive faults quarantine extension; `AUTH_USER_COOKIE` value never exposed to JS return string. |
-| **Persistence & Migration** | Room SQLite tests (Robolectric or `room-testing` emulator) verifying foreign keys, `UNIQUE` constraints, `chapterKey` null safety, and explicit `Migration(1, 2)` with zero data loss if schema v2 is introduced. |
-| **Smoke Test Harness** | Document and execute an Android Emulator (API 36 + 16 KB image if available) smoke test verifying launch, EN/AR RTL toggle, Dark/Light/AMOLED, and `16 KB` `.so` alignment inspection (`apkanalyzer` / `llvm-objdump`). |
+| **Non-Global-Unicast & Special-Purpose IPs** | Reject IPv4: `0.0.0.0`, `0.1.2.3`, `10.0.0.1`, `100.64.0.1`, `127.0.0.1`, `169.254.169.254`, `172.16.0.1`, `172.31.255.255`, `192.0.0.1`, `192.0.2.1`, `192.88.99.1`, `192.168.1.1`, `198.18.0.1`, `198.51.100.1`, `203.0.113.1`, `224.0.0.1`, `240.0.0.1`, `255.255.255.255`, decimal `2130706433`, hex `0x7f000001`, octal `0177.0.0.1`. Reject IPv6: `::`, `::1`, `::127.0.0.1` (`::/96`), `::ffff:127.0.0.1`, `::ffff:169.254.169.254`, `::ffff:192.168.1.1`, `::ffff:0:0:127.0.0.1` (`::ffff:0:0:0/96`), `64:ff9b::127.0.0.1` (`64:ff9b::/96`), `64:ff9b:1::1` (`64:ff9b:1::/48`), `100::1`, `2001::1` (Teredo), `2001:2::1`, `2001:10::1`, `2001:20::1`, `2001:db8::1`, `2002:7f00:0001::1` (6to4), `fc00::1`, `fd12::1`, `fe80::1`, `fec0::1`, `ff02::1`. Allow public global unicast (`fcbooks.example.org`, `fdmanga.example.org`, `172.32.0.1`, `93.184.216.34`, `2606:2800:220:1:248:1893:25c8:1946`). |
+| **DNS Rebinding** | Stub `Dns` returns public IP on lookup #1 and `127.0.0.1` on lookup #2, plus mixed `[public, 127.0.0.1]` and `[public, 2002:7f00:1::]`: verify `SsrfSafeDns` rejects mixed responses and binds directly to the verified `InetAddress` without re-resolving on connect. |
+| **Redirect & Credential Isolation** | `MockWebServer`: (a) `https://allowed:443` → `302` → `http://allowed` (blocked downgrade), (b) `302` → `https://127.0.0.1` (blocked IP), (c) `302` → `https://undeclared.example.net` (blocked domain), (d) `6`-hop loop (blocked), (e) cross-hostname redirect (`a.example.org:443` → `b.example.org:443`) **strips** `Cookie`, `Cookie2`, `Authorization`, `Proxy-Authorization`, (f) cross-port redirect (`example.org:443` → `example.org:8443`) **strips** those headers, (g) same-origin redirect keeps allowed headers. |
+| **Response Limits & Timeouts** | Streaming abort on manifest `> 5 MiB`, bundle `> 10 MiB`, extension body `> 8 MiB`, Jsoup HTML `> 4 MiB` without OOM; slow endpoint triggers timeout cleanly. |
+| **Crypto & Signatures** | RFC 8032 Ed25519 vectors, RFC 8785 JCS vectors, tampered manifest/bundle bytes fail, invalid `previousKeyRotationProof` fails, valid rotation proof succeeds, TOFU key mismatch marks `SIGNATURE_MISMATCH`. |
+| **Archive Attacks** | `../`, `..\`, `/abs`, symlink, `> 128` entries, `> 32 MiB` uncompressed, and `> 20:1` ratio zip bombs fail with zero writes outside temp dir. |
+| **Permission Escalation & Anti-Rollback** | Update adding a domain or any new capability (and rejecting deferred `AUTH_USER_COOKIE` in v1) halts silent update; equal/lower `versionCode` rejected; external repo claiming `org.booksmanhwa.ext.*` rejected. |
+| **Low-RAM & Sandbox Isolation** | `DECLARATIVE_PIPELINE` concurrency cap & `4 MiB` HTML parse cap; `onTrimMemory` cleanup hook; `5` consecutive faults quarantine extension; on `2–3 GB` RAM emulator profile, verify zero OOM / acceptable PSS; (if QuickJS spike runs) verify `<= 16 MiB` low-RAM heap cap, `15 s` timeout, and `16 KB` ELF alignment. |
+| **Persistence & Migration** | Real SQLite tests (`Robolectric` or `room-testing` emulator) verifying FKs, `UNIQUE`, `chapterKey` null safety, and additive `Migration(1, 2)` if schema changes. |
+| **Device/Emulator Smoke Test** | Launch debug APK on emulator (API 36), verify EN/AR RTL toggle, Warm Light/Obsidian Dark/AMOLED themes, and `16 KB` `.so` alignment report. |
 
 ---
 
-## 3. Interfaces & Proposed PR Slicing
+## 3. Interfaces & Stacked PR Sequencing
 
-Keep every Pull Request small, cohesive, and independently reviewable by ChatGPT:
+### Current PR Sequencing Note (PR `#1` & PR `#2`)
+- **PR `#1` (`audit/phase-1-fixes` → `main`):** `OPEN`, CI green (`Android CI` `52771607630` + `Docs CI` `52771607845`). **Do NOT merge automatically.**
+- **PR `#2` (`docs/phase-1-review-and-phase-2-plan` → `audit/phase-1-fixes`):** Stacked docs PR — **has NO GitHub Actions CI verification yet** because both workflows only trigger `pull_request` events targeting `main`. **Do NOT claim PR `#2` CI passed.** After the owner merges PR `#1` into `main`, retarget PR `#2` to `main` and confirm `Docs, Schema & Secrets Hygiene Check` actually runs and passes before merging PR `#2`.
 
-1. **`PR-2A` (`feat/core-network`):** `:core:network` (`IpAddressPolicy`, `SsrfSafeDns`, `SafeHttpClientFactory`, `BoundedRedirectExecutor`, rate limiter) + full SSRF / DNS-rebinding / redirect / byte-cap `MockWebServer` tests.
-2. **`PR-2B` (`feat/core-security`):** `:core:security` (`JsonCanonicalizer` RFC 8785, `Ed25519SignatureVerifier` via Tink, `StreamingSha256Digest`, `SafeArchiveExtractor`, `ManifestSchemaValidator`, `HtmlSanitizer`) + RFC vector & archive attack tests.
-3. **`PR-2C` (`feat/extensions-api`):** `:extensions:api` pure Kotlin contracts, `ExtensionCapability`, `DomainAllowlist`, `CompatibilityChecker` + unit tests.
-4. **`PR-2D` (`feat/repository-sync`):** `:repository` (Official/External trust tiers, TOFU pinning, health probes, anti-rollback, permission-escalation diffing), additive Room `Migration(1, 2)` if required + SQLite migration/repository tests.
-5. **`PR-2E` (`feat/extensions-runtime`):** `:extensions:runtime` (`DECLARATIVE_PIPELINE` first, then `QUICKJS_SANDBOX` **after** 16 KB ELF alignment spike, `HostCapabilityBroker`, circuit breaker, optional `isolatedProcess` spike) + sandbox isolation tests.
-6. **`PR-2F` (`feat/app-repo-ext-wiring`):** Wire real repository refresh/health/verify and extension install/enable/disable/permission-consent UI into `RepositoriesScreen` & `ExtensionsScreen`, update `docs/AI_HANDOFF.md`, run emulator smoke test + full Android CI.
+### Proposed Phase 2 PR Slicing (After Approval Only)
+1. **`PR-2A` (`feat/core-network`):** `:core:network` (`IpAddressPolicy` full IANA/RFC 6890 + transition blocking, `SsrfSafeDns`, `SafeHttpClientFactory`, `BoundedRedirectExecutor` with origin-based credential stripping, rate limiter) + full test suite.
+2. **`PR-2B` (`feat/core-security`):** `:core:security` (RFC 8785 JCS, Tink Ed25519, `StreamingSha256Digest`, `SafeArchiveExtractor`, `ManifestSchemaValidator`, `HtmlSanitizer`) + JSON schema v1 deferral of `AUTH_USER_COOKIE` + RFC/zip tests.
+3. **`PR-2C` (`feat/extensions-api`):** `:extensions:api` pure Kotlin contracts (v1 capabilities without `AUTH_USER_COOKIE`), `DomainAllowlist`, `CompatibilityChecker` + unit tests.
+4. **`PR-2D` (`feat/repository-sync`):** `:repository` (Official/TOFU trust, health checks, anti-rollback, permission-escalation halt) + additive `Migration(1, 2)` if needed + real SQLite tests.
+5. **`PR-2E` (`feat/extensions-runtime-declarative`):** `:extensions:runtime` shipping **`DECLARATIVE_PIPELINE` default runtime**, `HostCapabilityBroker`, low-RAM limits/`onTrimMemory`, circuit breaker + tests. *(Separate optional spike PR `PR-2E-spike` evaluates `quickjs-kt` PSS, stability, and 16 KB alignment before any decision to adopt it.)*
+6. **`PR-2F` (`feat/app-repo-ext-wiring`):** Wire real repo refresh/health/verify and extension install/enable/disable/permission-consent UI into `RepositoriesScreen` & `ExtensionsScreen`, run emulator smoke test, update `docs/AI_HANDOFF.md`.
 
 ---
 
@@ -213,80 +204,76 @@ Keep every Pull Request small, cohesive, and independently reviewable by ChatGPT
 ```text
 Add/Refresh Repo URL
   -> InputValidators (literal check)
-  -> :core:network SafeHttpClient (HTTPS + SsrfSafeDns + Redirect Revalidation + 5MiB cap)
+  -> :core:network SafeHttpClient (HTTPS + SsrfSafeDns + Origin-Safe Redirects + 5MiB cap)
   -> :core:security (ManifestSchemaValidator + RFC 8785 JCS + Ed25519 vs Pinned/TOFU key)
   -> :repository (Namespace/Anti-rollback/Health -> Room update)
 
 Install/Update Extension
   -> Download .bmext (10MiB cap) -> Streaming SHA-256 -> Ed25519 bundle sig
   -> SafeArchiveExtractor -> Cross-check extension.json == repo entry
-  -> Permission diff (if expanded -> halt for explicit user approval)
-  -> :extensions:runtime load into DECLARATIVE_PIPELINE / QUICKJS_SANDBOX
-
-Extension Runtime Call
-  -> Circuit breaker check -> Sandbox (15s timeout, 32MiB cap)
-  -> HostCapabilityBroker -> DomainAllowlist + RateLimit + SafeHttpClient
-  -> Typed ChapterPayload / PagedResult -> validated DTO -> Caller
+  -> Permission diff (expanded -> halt; AUTH_USER_COOKIE rejected in v1)
+  -> :extensions:runtime (DECLARATIVE_PIPELINE default; QuickJS optional/gated)
 ```
 
 ---
 
-## 5. Dependencies to Verify & Add (Zero Unjustified Libraries)
+## 5. Dependencies to Verify Before Adding (Zero Additions in This PR)
 
-| Library | Version | License | Module | Justification |
+| Library | Planned Version | License | Module | Notes |
 | :--- | :--- | :--- | :--- | :--- |
-| `com.squareup.okhttp3:okhttp` | `5.5.1` | Apache-2.0 | `:core:network` | Mature TLS/HTTP client with custom `Dns` & redirect control |
-| `com.squareup.okhttp3:mockwebserver` | `5.5.1` | Apache-2.0 | `test` | Real HTTP redirect, header, timeout, and size-cap tests |
-| `com.google.crypto.tink:tink-android` | Verify latest stable at PR-2B | Apache-2.0 | `:core:security` | Ed25519 verify on API 24–36 + Android Keystore AEAD |
-| `org.jsoup:jsoup` | Verify latest stable at PR-2B | MIT | `:core:security`, `:extensions:runtime` | Safe HTML sanitization & host CSS selector parsing |
-| `io.github.dokar3:quickjs-kt` | `1.1.3` / `1.1.4` | Apache-2.0 + MIT | `:extensions:runtime` | Sandboxed JS runtime (**gated by 16 KB `.so` spike!**) |
-| `org.robolectric:robolectric` & `androidx.room:room-testing` | Verify at PR-2D | MIT / Apache-2.0 | `:database` `test` | Real SQLite FK/UNIQUE/Migration tests in CI |
-
-> **Compatibility Rule:** Every version added in `PR-2A`..`PR-2E` MUST be re-verified against `compileSdk = 36`, `minSdk = 24`, `AGP 9.1.1`, `Kotlin 2.4.20`, and Android `16 KB` native page-size alignment before merging.
+| `com.squareup.okhttp3:okhttp` | `5.5.1` | Apache-2.0 | `:core:network` | Custom `Dns` + manual redirect executor |
+| `com.squareup.okhttp3:mockwebserver` | `5.5.1` | Apache-2.0 | `test` | Redirect, credential-strip, timeout, byte-cap tests |
+| `com.google.crypto.tink:tink-android` | Verify at `PR-2B` | Apache-2.0 | `:core:security` | Ed25519 verify on API 24–36 |
+| `org.jsoup:jsoup` | Verify at `PR-2B` | MIT | `:core:security`, `:extensions:runtime` | HTML sanitization & declarative CSS parsing |
+| `org.robolectric:robolectric` & `androidx.room:room-testing` | Verify at `PR-2D` | MIT / Apache-2.0 | `:database` `test` | Subject to `TEST-SQL` decision |
+| `io.github.dokar3:quickjs-kt` | **OPTIONAL / DEFERRED** | Apache-2.0 + MIT | `PR-2E-spike` only | Gated by low-RAM PSS + stability + 16 KB `.so` check |
 
 ---
 
-## 6. Security Considerations & Non-Negotiable Rules
+## 6. Security Considerations
 
-1. No arbitrary `.dex` or dynamic native `.so` downloads/execution.
-2. No outbound network calls bypassing `:core:network`'s `SsrfSafeDns` and redirect revalidation.
-3. No extension access to filesystem, SQLite, Android `Context`, or raw `AUTH_USER_COOKIE` values.
-4. No silent permission escalation during automatic updates.
-5. No private Ed25519 keys, keystores, tokens, or `local.properties` ever committed to Git.
-6. No fake repositories, fake search results, or placeholder downloads.
+1. No arbitrary `.dex` or dynamic native `.so` execution.
+2. All outbound fetches pass `IpAddressPolicy` (all non-global-unicast & transition mechanisms rejected), `SsrfSafeDns`, and origin-safe `BoundedRedirectExecutor`.
+3. `Cookie`, `Cookie2`, `Authorization`, and `Proxy-Authorization` stripped on any origin change (scheme, host, or port).
+4. `AUTH_USER_COOKIE` deferred; raw credentials never exposed to extension code.
+5. No silent permission escalation on auto-update.
+6. No private signing keys, keystores, tokens, or `local.properties` committed to Git.
 
 ---
 
 ## 7. Known Risks & Limitations
 
-- **`quickjs-kt` 16 KB Alignment:** Prebuilt `.so` binaries must pass ELF alignment inspection on `targetSdk = 36`; fallback is `DECLARATIVE_PIPELINE` + pure-JVM Wasm (`Chicory`/`Endive`).
-- **Tink / R8 & API 24 Testing:** Confirm `tink-android` size and ProGuard rules in Phase 2/7.
-- **Anti-Bot / CAPTCHA Sources:** Headless `OkHttp` cannot and must not bypass interactive anti-bot/CAPTCHA gates; only open-access, public-domain, licensed, or otherwise authorized sources are supported.
-- **Windows Local Git:** Direct `git push` still hits Windows Schannel CRL revocation and missing GCM auth; PRs continue cleanly via `gh` plugin until local Git credentials are configured.
+- `DECLARATIVE_PIPELINE` cannot handle sites requiring arbitrary client-side JavaScript computation; those sources wait until an optional runtime (`quickjs-kt` or pure-JVM Wasm) passes memory, stability, and 16 KB alignment gates.
+- Headless HTTP cannot and must not bypass interactive anti-bot/CAPTCHA challenges.
+- Local Windows `git push` still encounters Schannel CRL revocation and missing GCM auth; PRs are uploaded cleanly via `gh` plugin without force push.
 
 ---
 
-## 8. Explicit List of Unresolved Architectural Decisions (Owner + ChatGPT Approval Required)
+## 8. Confirmed Decisions vs. Unresolved ADRs
 
-| Item | Question / Options | Blocking For |
+### Confirmed / Baseline Decisions (No Longer Open in Phase 2 Scope)
+- **`ADR-001` (Confirmed):** Android-only, Kotlin, Jetpack Compose, Modular Clean Architecture.
+- **`ADR-005` (Accepted baseline):** Readium Kotlin Toolkit `3.4.0` for EPUB (Phase 4/5).
+- **`ADR-013` (Accepted Phase 1 baseline):** 5 main destinations (`Home`, `Discover`, `Library`, `Downloads`, `Settings`), split `BookEntity`/`SeriesEntity`, `compose-bom:2025.12.00` pinned for `compileSdk 36`.
+- **Phase 2 Review Constraints (Confirmed by PR `#2` review):** `DECLARATIVE_PIPELINE` default/first runtime, `QUICKJS_SANDBOX` optional & gated, no mandatory `isolatedProcess` per extension, `AUTH_USER_COOKIE` deferred from v1, origin-based redirect credential stripping, full non-global-unicast/transition IP rejection.
+
+### Unresolved Architectural Decisions (Owner + ChatGPT Approval Still Required)
+
+| ID | Question / Options | Blocking For |
 | :--- | :--- | :--- |
-| **`GOV-01` Repo Visibility** | Keep `3bclam/books-manhwa-platform` **`PUBLIC`** or switch back to **`PRIVATE`**? | Governance / Security |
-| **`ADR-003` Sandbox Engine** | Approve `DECLARATIVE_PIPELINE` + `quickjs-kt` (with 16 KB spike & `Chicory`/`Endive` Wasm fallback) and whether `isolatedProcess="true"` is default for external repos. | `PR-2E` |
-| **`ADR-004` Trust & Key Model** | Approve Ed25519 + RFC 8785 JCS + Tink + TOFU external pinning + permission-escalation halt. | `PR-2B`, `PR-2D` |
-| **`OFF-KEY` Official Repo Hosting** | Confirm Official Repository URL/hosting (e.g., separate repo/GitHub Releases/Pages) and offline Ed25519 signing-key custody procedure. | `PR-2D`, `PR-2F` |
-| **`ADR-006` PDF Engine** | `readium-adapter-pdfium` (API 24+, 16 KB spike) vs. `androidx.pdf` (`1.0.0-beta01`, API 31+) + `PdfRenderer` fallback. | Phase 4/5 (non-blocking for Phase 2) |
-| **`ADR-009` DI Framework** | Keep manual `AppContainer` DI through Phase 2 or migrate now to Hilt `2.61` or Koin `4.2.2`. | `PR-2A`/`PR-2F` |
-| **`ADR-010` Navigation** | Keep Navigation Compose `2.9.6` or migrate to Navigation 3 (`1.2.2`). | Non-blocking for Phase 2 |
-| **`ADR-011` License** | Confirm provisional Apache License 2.0 in `LICENSE` vs. alternative license. | Governance |
-| **`ADR-012` Sync Backend** | Confirm offline-first local backup/restore first before choosing a cloud sync provider. | Phase 6 (non-blocking for Phase 2) |
-| **`TEST-SQL` SQLite Test Runner** | Approve adding `Robolectric` + `androidx.room:room-testing` for CI SQLite DAO/migration tests vs. emulator-only instrumented tests. | `PR-2D` |
+| **`GOV-01`** | Keep `3bclam/books-manhwa-platform` **`PUBLIC`** or confirm switch back to **`PRIVATE`**? | Governance / Security |
+| **`ADR-003`** | Formalize `DECLARATIVE_PIPELINE` default + optional QuickJS criteria (heap/PSS thresholds) + `Chicory`/`Endive` Wasm contingency. | `PR-2E` / `PR-2E-spike` |
+| **`ADR-004`** | Finalize Ed25519 + RFC 8785 JCS + Tink trust chain & TOFU key rotation policy. | `PR-2B`, `PR-2D` |
+| **`OFF-KEY`** | Official repository hosting URL & offline Ed25519 signing-key custody process. | `PR-2D`, `PR-2F` |
+| **`TEST-SQL`** | Choose `Robolectric` + `androidx.room:room-testing` in CI vs. emulator-only SQLite tests. | `PR-2D` |
+| **`ADR-009`** | Keep manual `AppContainer` DI through Phase 2 vs. migrate to Hilt `2.61` or Koin `4.2.2`. | `PR-2A` / `PR-2F` |
+| **`ADR-010`** | Keep Navigation Compose `2.9.6` vs. migrate to Navigation 3 (`1.2.2`). | Non-blocking for Phase 2 |
+| **`ADR-011`** | Confirm provisional Apache License 2.0 in `LICENSE` vs. alternative license. | Governance |
+| **`ADR-006`** | PDF engine (`readium-adapter-pdfium` 16 KB spike vs. `androidx.pdf` + `PdfRenderer`). | Phase 4/5 (non-blocking) |
+| **`ADR-012`** | Local backup/restore first vs. specific cloud sync backend. | Phase 6 (non-blocking) |
 
 ---
 
 ## 9. Testing Requirements & Phase 2 Exit Criteria
 
-Phase 2 is complete **only** when:
-1. All `PR-2A` through `PR-2F` are reviewed by ChatGPT and approved by the Project Owner.
-2. Every test category in Workstream F passes locally **and** in GitHub Actions `Android CI` (`0` lint errors, `0` skipped security tests).
-3. `16 KB` native ELF alignment check is documented for every `.so` introduced (`quickjs-kt` if adopted).
-4. `README.md`, `CHANGELOG.md`, `docs/TESTING_STRATEGY.md`, and `docs/AI_HANDOFF.md` are updated with exact verified counts and remaining limitations.
+Phase 2 is complete **only** when `PR-2A`..`PR-2F` are reviewed and approved, every test category in Workstream F passes locally and on GitHub Actions `Android CI` (`0` lint errors, `0` skipped security tests), low-RAM testing results are recorded, any future `.so` binary passes `16 KB` alignment checks, and `README.md`, `CHANGELOG.md`, `TESTING_STRATEGY.md`, and `AI_HANDOFF.md` are synchronized with verified results.

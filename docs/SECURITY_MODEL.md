@@ -23,14 +23,16 @@ This document defines the threat model, trust boundaries, cryptographic verifica
 │  ┌──────────────────────────────────────────────────────────────────┐  │
 │  │ Host Capability Broker (:extensions:runtime)                     │  │
 │  │ - Allowlist domain enforcement   - Rate limit & max response cap │  │
-│  │ - Encrypted auth injection       - 15s timeout & 32MiB heap cap  │  │
+│  │ - Origin-safe redirect stripping - Timeouts & low-RAM budgets    │  │
+│  │ - (AUTH_USER_COOKIE DEFERRED from Phase 2 v1)                    │  │
 │  └───────────────────────────────┬──────────────────────────────────┘  │
 └──────────────────────────────────┼──────────────────────────────────────┘
-                                   │ Binder / IPC (isolatedProcess=true for external)
+                                   │ Direct Kotlin (default) or opt-in IPC (future)
 ┌──────────────────────────────────▼──────────────────────────────────────┐
-│ UNTRUSTED EXTENSION SANDBOX (QuickJS VM / Declarative JSON Engine)      │
-│  - Zero filesystem access    - Zero raw socket access                   │
-│  - Zero Dalvik/ART/.dex load - Zero cross-extension or DB visibility    │
+│ UNTRUSTED EXTENSION SANDBOX                                             │
+│  - Default: DECLARATIVE_PIPELINE (zero-code JSON, no VM/native .so)     │
+│  - Optional/gated: QUICKJS_SANDBOX (if PSS + stability + 16KB pass)     │
+│  - Zero filesystem / raw socket / Dalvik .dex / raw credential access   │
 └─────────────────────────────────────────────────────────────────────────┘
 ```
 
@@ -38,13 +40,14 @@ This document defines the threat model, trust boundaries, cryptographic verifica
 
 | Threat | Attack Vector | Mitigation |
 | :--- | :--- | :--- |
-| **Arbitrary Code Execution** | Malicious extension loads native `.so` or `.dex` | Only `QUICKJS_SANDBOX` or `DECLARATIVE_PIPELINE` permitted; `DexClassLoader` / JNI loading from extensions is non-existent. |
-| **SSRF against LAN / Localhost** | Extension crafts URL `http://127.0.0.1:8080` or `169.254.169.254` or redirects there | Host HTTP broker blocks non-HTTPS, resolves DNS, rejects loopback/RFC1918/link-local/ULA IPs before socket connect, and re-validates every HTTP redirect hop. |
+| **Arbitrary Code Execution** | Malicious extension loads native `.so` or `.dex` | Default `DECLARATIVE_PIPELINE` (zero-code JSON) or optional gated `QUICKJS_SANDBOX`; `DexClassLoader` / JNI loading from extensions is non-existent. |
+| **SSRF against Non-Global / Special-Purpose IPs** | Extension crafts non-global IPv4/IPv6, transition addresses (`2002::`, Teredo `2001::`, NAT64 `64:ff9b::`), IPv4-mapped `::ffff:...`, or redirects there | `:core:network` rejects **all** non-global-unicast and special-purpose IPv4/IPv6 addresses (RFC 6890 / RFC 8190), resolves DNS once via `SsrfSafeDns`, and revalidates HTTPS + DNS/IP + domain allowlist on every redirect hop. |
+| **Cross-Origin Credential Leakage on Redirect** | `302` redirects to a different scheme, hostname, or port carrying auth headers | `BoundedRedirectExecutor` strips `Cookie`, `Cookie2`, `Authorization`, and `Proxy-Authorization` whenever origin `(scheme, host, effectivePort)` changes; never forwards credentials cross-origin by default. |
 | **Zip Slip & Zip Bomb** | Crafted `.bmext`, `.cbz`, or `.epub` containing `../../` paths or 10 GB compressed payload | `:core:security` `SafeArchiveExtractor` validates canonical target prefix (`destDir.canonicalPath`), rejects symlinks, enforces entry count & uncompressed byte limits (`<= 32 MiB` for `.bmext`). |
 | **Supply-Chain Tampering** | Compromised CDN/mirror modifies `.bmext` or `repository.json` | Ed25519 signature over canonical `repository.json` + per-bundle SHA-256 + Ed25519 `bundleSignatureBase64` checked against pinned key. |
 | **Permission Escalation via Update** | Previously harmless extension silently adds `networkDomains: ["evil.tld"]` or `AUTH_USER_COOKIE` | Auto-update engine diffs `new.permissions` vs `installed.permissions`; any expansion aborts silent install and requires explicit user consent. |
 | **Malicious Content (XSS / Malformed PDF / Image OOM)** | Crafted HTML book chapter `<script>`, PDF exploit, or `10000x50000` PNG bomb | Text/HTML chapters pass allowlist sanitizer before display; Readium WebView disables external script/network access; image decoder checks bounds/header dimensions prior to full bitmap allocation; PDF engine isolation (`SandboxedPdfLoader` where supported). |
-| **Credential Theft** | Extension tries to exfiltrate user session cookie | `AUTH_USER_COOKIE` cookies reside in Tink-encrypted DataStore; broker injects `Cookie` header only on allowlisted `networkDomains` and never exposes cookies to extension JS. |
+| **Credential Theft** | Extension tries to exfiltrate user session cookie | **`AUTH_USER_COOKIE` is deferred from Phase 2 v1.** Raw cookies, passwords, and tokens are never exposed to extension code; authenticated sources require a future dedicated credential-isolation design and explicit user consent. |
 
 ---
 
@@ -67,7 +70,7 @@ This document defines the threat model, trust boundaries, cryptographic verifica
    - External Repository key is pinned on first install (TOFU).
    - Bundle install pipeline: `HTTPS Download -> SHA-256 Digest Check -> Ed25519 Signature Check -> SafeArchiveExtractor (.bmext) -> Manifest Cross-Check (manifest == repo entry) -> Install`.
 2. **Runtime Network Inspection:**
-   - Extension calls `host.http.request(req)` -> Host verifies capability `NETWORK_HTTPS` -> checks hostname matches `permissions.networkDomains` (wildcard `*.domain.com` matches subdomains only, never bare `*`) -> custom OkHttp `Dns` + `EventListener` resolves IPs, rejects private/reserved ranges (`InetAddress.isLoopbackAddress`, `isSiteLocalAddress`, `isLinkLocalAddress`, `isMulticastAddress`, IPv6 ULA `fc00::/7`, CGNAT `100.64.0.0/10`) -> disables automatic cross-domain redirects (`followRedirects = false`, manual bounded redirect loop re-checking allowlist and IP guard).
+   - Extension calls `host.http.request(req)` -> Host verifies capability `NETWORK_HTTPS` -> checks hostname matches `permissions.networkDomains` (wildcard `*.domain.com` matches subdomains only, never bare `*`) -> custom OkHttp `SsrfSafeDns` resolves IPs once and rejects **all** non-global-unicast and special-purpose IPv4/IPv6 ranges (RFC 6890 / RFC 8190, `::ffff:` IPv4-mapped, Teredo `2001::/32`, 6to4 `2002::/16`, NAT64 `64:ff9b::/96` & `64:ff9b:1::/48`, `100::/64`, `2001:db8::/32`, `fec0::/10`, `fc00::/7`, `fe80::/10`, `ff00::/8`, `192.0.0.0/24`, `192.0.2.0/24`, `192.88.99.0/24`, `198.18.0.0/15`, `198.51.100.0/24`, `203.0.113.0/24`, `224.0.0.0/4`, `240.0.0.0/4`, `255.255.255.255/32`, etc.) -> disables automatic redirects (`followRedirects = false`, `followSslRedirects = false`) -> manual bounded redirect loop (`max 5` hops) revalidating HTTPS, domain allowlist, and DNS/IP policy on every hop, and stripping `Cookie`, `Cookie2`, `Authorization`, and `Proxy-Authorization` whenever redirect origin `(scheme, host, effectivePort)` changes.
 
 ---
 
@@ -90,7 +93,7 @@ This document defines the threat model, trust boundaries, cryptographic verifica
 
 ## 7. Known Limitations
 
-- **OS Process Sandbox Overhead:** On low-RAM API 24–28 devices, spawning an `isolatedProcess` service adds ~15–25 MB RAM overhead; `ADR-003` allows a user toggle for low-RAM fallback while keeping QuickJS VM isolation mandatory.
+- **OS Process Sandbox Overhead:** Spawning an `isolatedProcess` service per extension adds ~15–25 MB PSS overhead on modest devices; therefore, **`isolatedProcess` is NOT required per extension** and `DECLARATIVE_PIPELINE` is the default low-memory runtime (`QUICKJS_SANDBOX` remains optional and gated by memory, stability, and 16 KB alignment checks).
 - **Image/PDF C++ Parser Surface:** Native decoding libraries (`libjpeg`/`libwebp`/`Pdfium` if chosen) run native C/C++ code; mitigated via strict input size caps, `isolatedProcess` (`androidx.pdf`), and timely dependency updates.
 - **DNS Rebinding Window:** Mitigated by resolving DNS once in our custom OkHttp `Dns` implementation, verifying every returned IP, and connecting directly using those verified `InetAddress` instances rather than re-resolving inside the socket layer.
 

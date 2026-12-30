@@ -12,8 +12,8 @@ This document tracks all binding and proposed architectural decisions (`ADR-001`
 | :--- | :--- | :--- | :--- |
 | `ADR-001` | Platform & Architecture | Android-only, Kotlin, Jetpack Compose, Modular Clean Architecture | **ACCEPTED** (User Requirement) |
 | `ADR-002` | SDK & Toolchain Baseline | `minSdk = 24`, `compileSdk = 36`, `targetSdk = 36`, JDK 17, AGP 9.x, Desugaring | **PROPOSED** |
-| `ADR-003` | Extension Runtime Security | `quickjs-kt` sandbox + Declarative JSON Pipeline (+ optional `isolatedProcess`); forbid `.dex` loading | **PROPOSED** |
-| `ADR-004` | Trust & Signing Model | Ed25519 + RFC 8785 JCS; Pinned Official Key + External TOFU + Permission-Escalation Halt | **PROPOSED** |
+| `ADR-003` | Extension Runtime Security | `DECLARATIVE_PIPELINE` default/first shippable; `QUICKJS_SANDBOX` optional & gated (PSS, stability, 16 KB alignment); no mandatory `isolatedProcess` per extension; forbid `.dex` loading | **DIRECTION CONFIRMED (PR `#2` Review) — QuickJS Spike Pending** |
+| `ADR-004` | Trust & Signing Model | Ed25519 + RFC 8785 JCS; Pinned Official Key + External TOFU + Permission-Escalation Halt; `AUTH_USER_COOKIE` deferred from v1 | **PROPOSED — Needs Final Sign-Off** |
 | `ADR-005` | EPUB Engine | Readium Kotlin Toolkit `3.4.0` (BSD-3-Clause) | **ACCEPTED** (Subject to Phase 1 build check) |
 | `ADR-006` | PDF Engine Strategy | Abstract `:reader-pdf` port; evaluate `readium-adapter-pdfium` vs `androidx.pdf` + `PdfRenderer` | **NEEDS OWNER APPROVAL / PHASE 1 SPIKE** |
 | `ADR-007` | Manga/Manhwa Image Engine | Coil 3 (`3.7.0`) + Telephoto (`0.19.0`) + `BitmapRegionDecoder` strip tiling | **PROPOSED** |
@@ -32,16 +32,15 @@ This document tracks all binding and proposed architectural decisions (`ADR-001`
 - **Context:** Readium `3.4.0`, WorkManager `2.12.0`, Coil `3.7.0`, and Navigation 3 `1.2.2` all require `minSdk >= 24`. Local SDK has `android-35` and `android-36` installed with JDK `17.0.21.1` and `gradle-9.5.0` cached.
 - **Decision:** Set `minSdk = 24`, `compileSdk = 36`, `targetSdk = 36`, `JavaVersion.VERSION_17`, and `isCoreLibraryDesugaringEnabled = true`.
 
-### ADR-003: Sandboxed Extension Runtime (`PROPOSED`)
-- **Context:** Legacy `.dex` extensions (`DexClassLoader`) inherit all app permissions, Room DB access, and filesystem visibility, violating security constraints.
-- **Options Considered:**
-  1. Separate signed APK plugins over AIDL (complex install friction, OS Play Protect friction, still requires Android install prompts per extension).
-  2. Pure-Java WebAssembly (`Chicory` / `Endive`) — zero `.so` binaries, but interpreter overhead and heavier toolchain for community extension authors.
-  3. **`quickjs-kt` (`1.1.3`/`1.1.4`, Apache-2.0 + MIT) + Declarative JSON Pipeline** (recommended) — fast, lightweight JS/JSON authoring, strict memory/CPU interrupts, zero filesystem/network unless bridged by `HostCapabilityBroker`, optional `<service android:isolatedProcess="true">` isolation for external repos.
-- **Risk/Follow-up:** Verify `quickjs-kt` 16 KB ELF alignment in Phase 1; if incompatible without custom NDK rebuild, pivot smoothly behind `:extensions:runtime` to `Chicory`/`Endive` Wasm or custom NDK r27+ build.
+### ADR-003: Sandboxed Extension Runtime (`DIRECTION CONFIRMED — QuickJS Spike Pending`)
+- **Context:** Legacy `.dex` extensions (`DexClassLoader`) inherit all app permissions, Room DB access, and filesystem visibility, violating security constraints. Per-extension `isolatedProcess` adds ~15–25 MB PSS overhead unsuitable as a universal requirement on modest Android devices.
+- **Direction (Updated per PR `#2` Review):**
+  1. **Default & First Shippable Runtime:** **`DECLARATIVE_PIPELINE`** (zero-code JSON executed natively in Kotlin, zero native `.so`, `<= 4 MiB` transient parse heap budget).
+  2. **Optional / Gated Runtime:** **`QUICKJS_SANDBOX`** (`quickjs-kt`) only after measured low-RAM PSS benchmarks, stability verification, and `16 KB` ELF alignment checks pass for `targetSdk = 36` (fallback: stay on `DECLARATIVE_PIPELINE` or evaluate pure-JVM Wasm `Chicory`/`Endive`).
+  3. **Process Isolation:** Do **NOT** require `android:isolatedProcess="true"` for every extension; keep it strictly optional/future via `SandboxExecutor`.
 
-### ADR-004: Cryptographic Trust & Update Policy (`PROPOSED`)
-- **Decision:** Ed25519 signatures over RFC 8785 canonical JSON (`repository.json`) and `.bmext` bundle hashes via Tink. Official repo key pinned in app; external repos use TOFU pinning. Updates expanding `permissions` pause auto-update and demand user re-consent.
+### ADR-004: Cryptographic Trust & Update Policy (`PROPOSED — Needs Final Sign-Off`)
+- **Decision:** Ed25519 signatures over RFC 8785 canonical JSON (`repository.json`) and `.bmext` bundle hashes via Tink. Official repo key pinned in app; external repos use TOFU pinning. Updates expanding `permissions` pause auto-update and demand user re-consent. **`AUTH_USER_COOKIE` is deferred from v1** until a dedicated credential-isolation design and explicit user consent model are approved.
 
 ### ADR-006: PDF Engine Abstraction & Selection (`NEEDS OWNER APPROVAL / PHASE 1 SPIKE`)
 - **Context:**

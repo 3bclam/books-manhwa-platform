@@ -10,17 +10,18 @@ The core security invariant is non-negotiable: **extensions MUST NOT execute arb
 
 ## 2. Architecture
 
-### 2.1 Dual-Mode Sandboxed Runtime
+### 2.1 Low-Memory-First Sandboxed Runtime
 
-Instead of `DexClassLoader`, extensions execute through one of two strictly constrained runtime modes declared in `extension.json`:
+Instead of `DexClassLoader`, extensions execute through strictly constrained runtime modes declared in `extension.json`:
 
-1. **`QUICKJS_SANDBOX` (Primary Programmable Runtime):**
-   - Uses `quickjs-kt` (`io.github.dokar3:quickjs-kt:1.1.3`/`1.1.4`, MIT QuickJS + Apache-2.0 wrapper) executing ES2023 JavaScript modules inside an isolated QuickJS VM per call/session.
-   - **Resource Quotas:** Heap limit `32 MiB`, stack limit `512 KiB`, per-call wall-clock timeout `15 s` via QuickJS interrupt handler + coroutine cancellation.
-   - **Zero Ambient Authority:** No `fs`, `fetch`, `XMLHttpRequest`, `WebSocket`, `eval` of remote code (disabled by runtime policy), `Process`, or Android reflection exists unless explicitly bridged by `HostCapabilityBroker`.
-   - **Optional Process Isolation (`ADR-003`):** Extensions from external repositories default to running inside an Android `<service android:isolatedProcess="true">` worker process communicating via Parcel/Binder with the host broker, providing kernel-level UID + SELinux isolation on top of the QuickJS VM boundary.
-2. **`DECLARATIVE_PIPELINE` (Zero-Code JSON Runtime):**
-   - For simple static HTML/JSON/OPDS sites, extensions supply a declarative JSON pipeline (`entrypoint: "pipeline.json"`) describing request templates and CSS/JSONPath extraction selectors executed natively in Kotlin without running any script code.
+1. **`DECLARATIVE_PIPELINE` (DEFAULT & FIRST Shippable Runtime):**
+   - For open-access, public-domain, and static HTML/JSON/OPDS sources, extensions supply a declarative JSON pipeline (`entrypoint: "pipeline.json"`) describing URL templates and CSS/JSONPath extraction selectors executed natively in Kotlin without running any script code.
+   - Zero native `.so` binaries, zero script VM overhead, `<= 4 MiB` transient parse heap budget, and `4 MiB` max Jsoup HTML input cap.
+2. **`QUICKJS_SANDBOX` (OPTIONAL — Gated Future/Spike Runtime):**
+   - Uses `quickjs-kt` (`io.github.dokar3:quickjs-kt:1.1.3`/`1.1.4`, MIT QuickJS + Apache-2.0 wrapper) **only** after passing measured low-RAM memory/PSS benchmarks, stability tests, and `16 KB` ELF alignment verification for `targetSdk = 36`.
+   - **Resource Quotas (when enabled):** Low-RAM heap limit `16 MiB` (`32 MiB` on standard devices), stack limit `512 KiB`, max `1` active VM on low-RAM devices, teardown on `onTrimMemory`, per-call timeout `15 s` via interrupt handler + coroutine cancellation.
+   - **Zero Ambient Authority:** No `fs`, `fetch`, `XMLHttpRequest`, `WebSocket`, dynamic remote `eval`, `Process`, or Android reflection unless explicitly bridged by `HostCapabilityBroker`.
+   - **No Mandatory Per-Extension Isolated Process:** `android:isolatedProcess="true"` is **NOT** required for every extension because per-process overhead (~15–25 MB PSS) harms low-RAM devices. A `SandboxExecutor` abstraction keeps opt-in process isolation possible later without penalizing default extensions.
 
 ### 2.2 Extension Lifecycle & Circuit Breaker
 
@@ -103,10 +104,10 @@ Only capabilities explicitly declared in `extension.json` (`permissions.capabili
 
 | Capability Flag | Exposed Host API | Host-Enforced Guardrails |
 | :--- | :--- | :--- |
-| `NETWORK_HTTPS` | `host.http.request({ url, method, headers, body })` | Hostname MUST match `permissions.networkDomains`; HTTPS only; private/loopback/link-local IPs blocked (SSRF defense); redirect targets re-checked; max response `8 MiB`; rate-limited per extension. |
-| `HTML_PARSE_HOST` | `host.html.select(html, selector)` / `selectFirst` / `text` / `attr` | Executed in native Kotlin/JVM parser (e.g., Jsoup) with bounded input size to keep extension bundles tiny and safe. |
+| `NETWORK_HTTPS` | `host.http.request({ url, method, headers, body })` | Hostname MUST match `permissions.networkDomains`; HTTPS only; **all** non-global-unicast and special-purpose IPv4/IPv6 + transition addresses blocked (SSRF/DNS-rebinding defense); redirects revalidated per hop with `Cookie`/`Authorization` stripped on origin change; max response `8 MiB`; rate-limited per extension. |
+| `HTML_PARSE_HOST` | `host.html.select(html, selector)` / `selectFirst` / `text` / `attr` | Executed in native Kotlin/JVM parser (Jsoup) with bounded `4 MiB` input size. |
 | `EXTENSION_KV_STORE` | `host.kv.get(key)` / `host.kv.set(key, value)` | Namespaced strictly to `extensionId`; total storage capped at `256 KiB`; never stores user secrets. |
-| `AUTH_USER_COOKIE` | Implicit header injection by host HTTP broker | Extension JS CANNOT read raw session cookies/tokens; host broker injects encrypted user-supplied credentials only for matching `networkDomains`. |
+| `AUTH_USER_COOKIE` *(DEFERRED)* | **Not in Phase 2 v1 capability set** | Deferred to a separately gated future milestone requiring explicit user consent and dedicated credential-isolation ADR. Raw cookies, passwords, and tokens are **never** exposed to extension code. (JSON schemas under `official-repository/schemas/` will be updated in `PR-2B`/`PR-2C` to reflect v1 deferral.) |
 
 ### 3.5 `.bmext` Extension Archive Format
 
@@ -122,7 +123,7 @@ A `.bmext` file is a ZIP archive (max `10 MiB` compressed, max `32 MiB` uncompre
 
 1. `:catalog` calls `ExtensionManager.search(extensionId, query)`.
 2. `ExtensionManager` checks extension is `ENABLED`, not quarantined, and passes `apiVersion` compatibility.
-3. `:extensions:runtime` spawns/borrows a sandboxed QuickJS instance (or `isolatedProcess` service for external repos), sets memory & interrupt deadline (`15 s`), and invokes `search(JSON.stringify(query))`.
+3. `:extensions:runtime` executes the default `DECLARATIVE_PIPELINE` engine natively in Kotlin (or the optional gated `QUICKJS_SANDBOX` only if approved and enabled) with strict memory budgets and `15 s` timeout cancellation.
 4. When JS calls `host.http.request(...)`, the host broker validates scheme (`https://`), domain allowlist, rate limit, resolves DNS, validates resolved IP is public unicast, executes the call via shared `OkHttpClient`, and returns sanitized status/headers/body text.
 5. JS returns JSON -> Kotlin deserializes via `kotlinx-serialization` with strict schema checks -> invalid payloads fail cleanly into `ExtensionResult.Failure(ExtensionError)` without affecting other extensions or crashing the app.
 
@@ -140,7 +141,7 @@ A `.bmext` file is a ZIP archive (max `10 MiB` compressed, max `32 MiB` uncompre
 ## 6. Security Considerations
 
 - **No Dynamic Code Loading:** `eval` / `Function()` on network-fetched strings is blocked inside the sandbox bootstrap; extension bundles are immutable once signed and verified.
-- **No Raw Credential Exposure:** Extensions declaring `AUTH_USER_COOKIE` never receive cookie values in JS memory; the host injects them exclusively to allowlisted domains.
+- **No Raw Credential Exposure (`AUTH_USER_COOKIE` Deferred):** Authenticated sources are **out of scope for Phase 2 v1**. Raw cookies, passwords, and tokens must never be exposed to extension code; future auth support requires explicit user consent and a dedicated credential-isolation design.
 - **Anti-SSRF & Anti-Zip-Slip:** Enforced on every network request, redirect hop, and `.bmext` extraction (`docs/SECURITY_MODEL.md`).
 - **Crash & Infinite-Loop Isolation:** Interrupt timers and memory caps ensure a runaway `while(true)` or memory bomb terminates only that sandbox invocation and increments the extension's circuit-breaker counter.
 
@@ -148,9 +149,9 @@ A `.bmext` file is a ZIP archive (max `10 MiB` compressed, max `32 MiB` uncompre
 
 ## 7. Known Limitations
 
-- **QuickJS Native Binary Footprint & 16 KB Alignment:** `quickjs-kt` bundles JNI binaries (`arm64-v8a`, `armeabi-v7a`, `x86_64`); Phase 1 must verify ELF 16 KB alignment with `targetSdk = 36` or evaluate compiling/updating NDK r27+ binaries / using pure-JVM Wasm (`Chicory`/`Endive`) if misaligned.
+- **QuickJS Native Binary Footprint & 16 KB Alignment:** `quickjs-kt` is **optional and NOT shipped by default**. Before adopting it, Phase 2 spike must verify low-RAM PSS overhead, stability, and ELF `16 KB` alignment with `targetSdk = 36` (otherwise remain on `DECLARATIVE_PIPELINE` or evaluate pure-JVM Wasm `Chicory`/`Endive`).
 - **Cloudflare / Anti-Bot Gating:** Host HTTP broker is non-interactive headless HTTP; sources protected by interactive anti-bot challenges or CAPTCHAs cannot and must not be bypassed automatically.
-- **Single-Threaded Sandbox Execution:** Each QuickJS VM instance executes one call at a time; concurrent chapter/page calls use a bounded sandbox pool or stateless invocation.
+- **Single-Threaded Sandbox Execution:** Optional QuickJS VM runs at most `1` active instance on low-RAM devices (no multi-VM pool) and tears down on idle/`onTrimMemory`.
 
 ---
 

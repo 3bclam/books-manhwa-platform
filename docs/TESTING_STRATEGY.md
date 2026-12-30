@@ -40,6 +40,7 @@ This document establishes the testing pyramid, **actual current verification sta
    - Uses `ubuntu-latest`, Temurin JDK `17`, preinstalled `sdkmanager` (`platforms;android-36`, `build-tools;36.0.0`), and Gradle `9.5.0` wrapper.
    - Runs `:core:model:test`, `:core:common:test`, `:database:testDebugUnitTest`, `:app:testDebugUnitTest`, `:app:assembleDebug`, and `:app:lintDebug`, uploading test & lint report artifacts.
    - Latest run: PR `#1` (`0278d60`) run `52771607630` (**`pass`, `4m 49s`**).
+   - **PR `#2` CI Note:** Stacked PR `#2` (`docs/phase-1-review-and-phase-2-plan` → `audit/phase-1-fixes`) has **no GitHub Actions CI run yet** because both workflows only trigger `pull_request` events targeting `main`. Retarget PR `#2` to `main` after PR `#1` merges and verify Docs CI passes before merging PR `#2`.
 
 ### 3.3 Planned Phase 2+ Test Fixtures & Quality Gates
 
@@ -67,10 +68,11 @@ This document establishes the testing pyramid, **actual current verification sta
 ## 6. Security Considerations
 
 Mandatory Phase 2 security suite before enabling any remote fetching or extensions (must never be skipped or relaxed):
-- **SSRF & DNS Rebinding Suite:** IPv4 loopback, RFC1918, CGNAT `100.64.0.0/10`, link-local `169.254.0.0/16`, IPv6 `::1`/`fe80::`/`fc00::/7`, IPv4-mapped `::ffff:...`, HTTP downgrade, `file://`, DNS rebinding (public -> private IP flip), and multi-hop redirect revalidation.
+- **SSRF, IPv6 Transition & DNS Rebinding Suite:** All non-global-unicast & special-purpose IPv4/IPv6 ranges (RFC 6890 / RFC 8190: `0.0.0.0/8`, `10.0.0.0/8`, `100.64.0.0/10`, `127.0.0.0/8`, `169.254.0.0/16`, `172.16.0.0/12`, `192.0.0.0/24`, `192.0.2.0/24`, `192.88.99.0/24`, `192.168.0.0/16`, `198.18.0.0/15`, `198.51.100.0/24`, `203.0.113.0/24`, `224.0.0.0/4`, `240.0.0.0/4`, `255.255.255.255/32`, decimal/hex/octal IPv4 literals, `::`, `::1`, `::/96`, `::ffff:0:0/96`, `::ffff:0:0:0/96`, `64:ff9b::/96`, `64:ff9b:1::/48`, `100::/64`, Teredo `2001::/32`, `2001:2::/48`, `2001:10::/28`, `2001:20::/28`, `2001:db8::/32`, 6to4 `2002::/16`, `fc00::/7`, `fe80::/10`, `fec0::/10`, `ff00::/8`), HTTP downgrade, `file://`, DNS rebinding (public -> private flip & mixed records), and multi-hop redirect revalidation + credential header stripping (`Cookie`, `Cookie2`, `Authorization`, `Proxy-Authorization`) on **any** origin change (`scheme`, `host`, or `port`).
+- **Low-RAM Runtime & Concurrency Suite:** On modest `2–3 GB` RAM profile (`isLowRamDevice()`), verify `DECLARATIVE_PIPELINE` `<= 4 MiB` transient parse heap & `4 MiB` HTML cap, `onTrimMemory` cleanup, and (if optional QuickJS spike runs) `max 1` VM, `<= 16 MiB` low-RAM JS heap cap, and `16 KB` ELF alignment.
 - **Archive Safety Suite:** `../` traversal, Windows `\..\` paths, symlinks, entry-count cap, and zip-bomb decompression ratio limits.
 - **Crypto & Trust Suite:** RFC 8032 Ed25519 vectors, RFC 8785 JCS vectors, tampered manifest/bundle rejection, TOFU key-change blocking, cross-repo hijack rejection, and anti-rollback `versionCode` checks.
-- **Sandbox & Permission Suite:** Infinite-loop timeout interruption (`<= 15 s`), heap cap isolation, undeclared domain rejection, `AUTH_USER_COOKIE` non-leakage, and permission-escalation auto-update halt.
+- **Sandbox & Permission Suite:** `DECLARATIVE_PIPELINE` undeclared-domain rejection, `4 MiB` HTML input cap, deferred `AUTH_USER_COOKIE` rejection in v1, permission-escalation auto-update halt, and (if optional QuickJS spike runs) infinite-loop timeout (`<= 15 s`) and heap-cap isolation.
 
 ---
 
