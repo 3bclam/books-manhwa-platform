@@ -117,14 +117,20 @@ interface ReadingProgressDao {
         """
         SELECT rp.*
         FROM reading_progress rp
-        INNER JOIN (
-            SELECT contentType, itemId, MAX(updatedAtEpochMs) AS maxUpdated
-            FROM reading_progress
-            GROUP BY contentType, itemId
-        ) latest
-          ON rp.contentType = latest.contentType
-         AND rp.itemId = latest.itemId
-         AND rp.updatedAtEpochMs = latest.maxUpdated
+        WHERE NOT EXISTS (
+            SELECT 1
+            FROM reading_progress newer
+            WHERE newer.contentType = rp.contentType
+              AND newer.itemId = rp.itemId
+              AND (
+                  newer.updatedAtEpochMs > rp.updatedAtEpochMs
+                  OR (
+                      newer.updatedAtEpochMs = rp.updatedAtEpochMs
+                      AND newer.progressId > rp.progressId
+                  )
+              )
+        )
+        ORDER BY rp.updatedAtEpochMs DESC, rp.progressId DESC
         """
     )
     fun observeLatestPerItem(): Flow<List<ReadingProgressEntity>>
