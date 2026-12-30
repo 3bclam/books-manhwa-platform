@@ -29,8 +29,12 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 enum class LibraryFilter {
     ALL,
@@ -60,6 +64,7 @@ data class DiscoverFilterState(
 
 data class AppUiState(
     val settings: AppSettings = AppSettings(),
+    val isSettingsLoaded: Boolean = false,
     val libraryItems: List<UnifiedLibraryItem> = emptyList(),
     val collections: List<UserCollection> = emptyList(),
     val searchHistory: List<SearchHistoryItem> = emptyList(),
@@ -70,7 +75,7 @@ data class AppUiState(
     val libraryFilter: LibraryFilter = LibraryFilter.ALL,
     val downloadFilter: DownloadFilter = DownloadFilter.ACTIVE,
     val storage: StorageSnapshot = StorageSnapshot(0L, 0L),
-    val transientMessage: String? = null
+    val transientMessage: UiMessage? = null
 ) {
     val continueReadingItems: List<UnifiedLibraryItem>
         get() = libraryItems.filter { it.progressPercent > 0f && it.progressPercent < 100f }
@@ -104,7 +109,7 @@ private data class LocalUiState(
     val libraryFilter: LibraryFilter = LibraryFilter.ALL,
     val downloadFilter: DownloadFilter = DownloadFilter.ACTIVE,
     val storage: StorageSnapshot = StorageSnapshot(0L, 0L),
-    val transientMessage: String? = null
+    val transientMessage: UiMessage? = null
 )
 
 class AppViewModel(
@@ -118,12 +123,14 @@ class AppViewModel(
 
     val uiState: StateFlow<AppUiState> = combine(
         combine(
-            settingsRepository.settings,
+            settingsRepository.settings
+                .map { it to true }
+                .onStart { emit(AppSettings() to false) },
             libraryRepository.observeLibraryItems(),
             libraryRepository.observeCollections(),
             libraryRepository.observeSearchHistory(20)
-        ) { settings, library, collections, history ->
-            Quad(settings, library, collections, history)
+        ) { settingsPair, library, collections, history ->
+            Quad(settingsPair, library, collections, history)
         },
         combine(
             libraryRepository.observeDownloads(),
@@ -135,7 +142,8 @@ class AppViewModel(
         }
     ) { first, second ->
         AppUiState(
-            settings = first.a,
+            settings = first.a.first,
+            isSettingsLoaded = first.a.second,
             libraryItems = first.b,
             collections = first.c,
             searchHistory = first.d,
@@ -161,47 +169,54 @@ class AppViewModel(
     fun refreshStorageSnapshot() {
         viewModelScope.launch(dispatchers.io) {
             val snap = storageStatsProvider.readSnapshot()
-            localState.value = localState.value.copy(storage = snap)
+            localState.update { it.copy(storage = snap) }
         }
     }
 
     fun consumeTransientMessage() {
-        localState.value = localState.value.copy(transientMessage = null)
+        localState.update { it.copy(transientMessage = null) }
     }
 
     // Discover & Search
     fun onSearchQueryChanged(query: String) {
-        val current = localState.value.discoverFilter
-        localState.value = localState.value.copy(discoverFilter = current.copy(query = query))
+        localState.update { it.copy(discoverFilter = it.discoverFilter.copy(query = query)) }
     }
 
     fun onDiscoverCategorySelected(category: ContentType?) {
-        val current = localState.value.discoverFilter
-        localState.value = localState.value.copy(discoverFilter = current.copy(category = category))
+        localState.update { it.copy(discoverFilter = it.discoverFilter.copy(category = category)) }
     }
 
     fun onDiscoverLanguageSelected(languageTag: String?) {
-        val current = localState.value.discoverFilter
-        localState.value = localState.value.copy(discoverFilter = current.copy(languageFilter = languageTag))
+        localState.update { it.copy(discoverFilter = it.discoverFilter.copy(languageFilter = languageTag)) }
     }
 
     fun onDiscoverSortSelected(sortOrder: SortOrder) {
-        val current = localState.value.discoverFilter
-        localState.value = localState.value.copy(discoverFilter = current.copy(sortOrder = sortOrder))
+        localState.update { it.copy(discoverFilter = it.discoverFilter.copy(sortOrder = sortOrder)) }
     }
 
     fun submitSearch(explicitQuery: String? = null) {
-        val currentFilter = localState.value.discoverFilter
-        val effectiveQuery = (explicitQuery ?: currentFilter.query).trim()
-        if (effectiveQuery.isEmpty()) return
-        localState.value = localState.value.copy(
-            discoverFilter = currentFilter.copy(
-                query = effectiveQuery,
-                lastSubmittedQuery = effectiveQuery
-            )
-        )
+        var submittedQuery: String? = null
+        var submittedCategory: ContentType? = null
+        localState.update { current ->
+            val effectiveQuery = (explicitQuery ?: current.discoverFilter.query).trim()
+            if (effectiveQuery.isEmpty()) {
+                submittedQuery = null
+                submittedCategory = null
+                current
+            } else {
+                submittedQuery = effectiveQuery
+                submittedCategory = current.discoverFilter.category
+                current.copy(
+                    discoverFilter = current.discoverFilter.copy(
+                        query = effectiveQuery,
+                        lastSubmittedQuery = effectiveQuery
+                    )
+                )
+            }
+        }
+        val effectiveQuery = submittedQuery ?: return
         viewModelScope.launch(dispatchers.io) {
-            libraryRepository.recordSearch(effectiveQuery, currentFilter.category)
+            libraryRepository.recordSearch(effectiveQuery, submittedCategory)
         }
     }
 
@@ -215,21 +230,24 @@ class AppViewModel(
         viewModelScope.launch(dispatchers.io) {
             libraryRepository.clearSearchHistory()
             if (confirmationMessage != null) {
-                localState.value = localState.value.copy(transientMessage = confirmationMessage)
+                localState.update { it.copy(transientMessage = UiMessage.Dynamic(confirmationMessage)) }
             }
         }
     }
 
     // Library & Collections
     fun onLibraryFilterSelected(filter: LibraryFilter) {
-        localState.value = localState.value.copy(libraryFilter = filter)
+        localState.update { it.copy(libraryFilter = filter) }
     }
 
-    fun createCollection(name: String, onError: (String) -> Unit, onSuccess: () -> Unit) {
+    fun createCollection(name: String, onError: (AppError) -> Unit, onSuccess: () -> Unit) {
         viewModelScope.launch(dispatchers.io) {
-            when (val res = libraryRepository.createCollection(name)) {
-                is AppResult.Success -> onSuccess()
-                is AppResult.Failure -> onError(res.error.readableMessage())
+            val res = libraryRepository.createCollection(name)
+            withContext(dispatchers.main) {
+                when (res) {
+                    is AppResult.Success -> onSuccess()
+                    is AppResult.Failure -> onError(res.error)
+                }
             }
         }
     }
@@ -242,7 +260,7 @@ class AppViewModel(
 
     // Downloads
     fun onDownloadFilterSelected(filter: DownloadFilter) {
-        localState.value = localState.value.copy(downloadFilter = filter)
+        localState.update { it.copy(downloadFilter = filter) }
     }
 
     fun cancelDownload(downloadId: String) {
@@ -261,13 +279,16 @@ class AppViewModel(
     fun addExternalRepository(
         name: String,
         url: String,
-        onError: (String) -> Unit,
+        onError: (AppError) -> Unit,
         onSuccess: () -> Unit
     ) {
         viewModelScope.launch(dispatchers.io) {
-            when (val res = libraryRepository.addExternalRepository(name, url)) {
-                is AppResult.Success -> onSuccess()
-                is AppResult.Failure -> onError(res.error.readableMessage())
+            val res = libraryRepository.addExternalRepository(name, url)
+            withContext(dispatchers.main) {
+                when (res) {
+                    is AppResult.Success -> onSuccess()
+                    is AppResult.Failure -> onError(res.error)
+                }
             }
         }
     }
@@ -283,7 +304,7 @@ class AppViewModel(
             when (val res = libraryRepository.removeRepository(repoId)) {
                 is AppResult.Success -> Unit
                 is AppResult.Failure -> {
-                    localState.value = localState.value.copy(transientMessage = res.error.readableMessage())
+                    localState.update { it.copy(transientMessage = UiMessage.Error(res.error)) }
                 }
             }
         }
@@ -328,28 +349,34 @@ class AppViewModel(
         viewModelScope.launch(dispatchers.io) { settingsRepository.setEpubLineHeight(lineHeight) }
     }
 
-    private fun AppError.readableMessage(): String = when (this) {
-        is AppError.Validation -> reason
-        is AppError.Conflict -> reason
-        is AppError.Security -> reason
-        is AppError.Storage -> reason
-        is AppError.NotFound -> "Not found: $entity"
-        is AppError.Network -> message
-        is AppError.Unknown -> message
-    }
-
     private data class Quad<A, B, C, D>(val a: A, val b: B, val c: C, val d: D)
 
     companion object {
         fun provideFactory(container: AppContainer): ViewModelProvider.Factory =
+            provideFactory(
+                libraryRepository = container.libraryRepository,
+                settingsRepository = container.settingsRepository,
+                storageStatsProvider = container.storageStatsProvider,
+                dispatchers = container.dispatchers
+            )
+
+        internal fun provideFactory(
+            libraryRepository: LibraryRepository,
+            settingsRepository: SettingsRepository,
+            storageStatsProvider: StorageStatsProvider,
+            dispatchers: DispatcherProvider
+        ): ViewModelProvider.Factory =
             object : ViewModelProvider.Factory {
                 @Suppress("UNCHECKED_CAST")
                 override fun <T : ViewModel> create(modelClass: Class<T>): T {
+                    if (!modelClass.isAssignableFrom(AppViewModel::class.java)) {
+                        throw IllegalArgumentException("Unknown ViewModel class: ${modelClass.name}")
+                    }
                     return AppViewModel(
-                        libraryRepository = container.libraryRepository,
-                        settingsRepository = container.settingsRepository,
-                        storageStatsProvider = container.storageStatsProvider,
-                        dispatchers = container.dispatchers
+                        libraryRepository = libraryRepository,
+                        settingsRepository = settingsRepository,
+                        storageStatsProvider = storageStatsProvider,
+                        dispatchers = dispatchers
                     ) as T
                 }
             }

@@ -1,5 +1,6 @@
 package com.booksmanhwa.platform.ui
 
+import androidx.lifecycle.ViewModel
 import com.booksmanhwa.platform.StorageSnapshot
 import com.booksmanhwa.platform.StorageStatsProvider
 import com.booksmanhwa.platform.core.common.ArabicNormalizer
@@ -7,6 +8,7 @@ import com.booksmanhwa.platform.core.common.DispatcherProvider
 import com.booksmanhwa.platform.core.common.InputValidators
 import com.booksmanhwa.platform.core.common.UrlValidationResult
 import com.booksmanhwa.platform.core.model.AppError
+import com.booksmanhwa.platform.core.model.AppErrorCode
 import com.booksmanhwa.platform.core.model.AppLanguage
 import com.booksmanhwa.platform.core.model.AppResult
 import com.booksmanhwa.platform.core.model.AppSettings
@@ -29,40 +31,57 @@ import com.booksmanhwa.platform.database.repository.LibraryRepository
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestDispatcher
 import kotlinx.coroutines.test.TestScope
-import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import java.util.concurrent.ExecutorService
+import java.util.concurrent.Executors
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class AppViewModelTest {
 
-    private val testDispatcher = StandardTestDispatcher()
+    private lateinit var mainThread: Thread
+    private lateinit var mainTestDispatcher: TestDispatcher
+    private lateinit var ioExecutor: ExecutorService
+    private lateinit var ioDispatcher: CoroutineDispatcher
     private lateinit var libraryRepo: FakeLibraryRepository
     private lateinit var settingsRepo: FakeSettingsRepository
     private lateinit var viewModel: AppViewModel
 
     @Before
     fun setUp() {
-        Dispatchers.setMain(testDispatcher)
+        mainThread = Thread.currentThread()
+        mainTestDispatcher = StandardTestDispatcher()
+        ioExecutor = Executors.newSingleThreadExecutor { runnable ->
+            Thread(runnable, "app-vm-test-io").apply { isDaemon = true }
+        }
+        ioDispatcher = ioExecutor.asCoroutineDispatcher()
+        Dispatchers.setMain(mainTestDispatcher)
+
         libraryRepo = FakeLibraryRepository()
         settingsRepo = FakeSettingsRepository()
         val dispatchers = object : DispatcherProvider {
-            override val main: CoroutineDispatcher = testDispatcher
-            override val io: CoroutineDispatcher = testDispatcher
-            override val default: CoroutineDispatcher = testDispatcher
+            override val main: CoroutineDispatcher = mainTestDispatcher
+            override val io: CoroutineDispatcher = ioDispatcher
+            override val default: CoroutineDispatcher = ioDispatcher
         }
         val storage = object : StorageStatsProvider {
             override fun readSnapshot(): StorageSnapshot = StorageSnapshot(1024L, 4096L)
@@ -72,7 +91,15 @@ class AppViewModelTest {
 
     @After
     fun tearDown() {
+        ioExecutor.shutdownNow()
         Dispatchers.resetMain()
+    }
+
+    private fun drainAll() {
+        repeat(5) {
+            ioExecutor.submit {}.get()
+            mainTestDispatcher.scheduler.advanceUntilIdle()
+        }
     }
 
     private fun TestScope.startCollecting() = backgroundScope.launch {
@@ -80,90 +107,160 @@ class AppViewModelTest {
     }
 
     @Test
-    fun submitSearchPersistsNormalizedHistoryAndIgnoresBlankQueries() = runTest(testDispatcher) {
+    fun settingsLoadedFlagTransitionsOnlyAfterFirstEmission() = runTest(mainTestDispatcher) {
+        val deferredSettingsRepo = DeferredSettingsRepository()
+        val dispatchers = object : DispatcherProvider {
+            override val main: CoroutineDispatcher = mainTestDispatcher
+            override val io: CoroutineDispatcher = ioDispatcher
+            override val default: CoroutineDispatcher = ioDispatcher
+        }
+        val storage = object : StorageStatsProvider {
+            override fun readSnapshot(): StorageSnapshot = StorageSnapshot(0L, 0L)
+        }
+        val vm = AppViewModel(libraryRepo, deferredSettingsRepo, storage, dispatchers)
+        val collectJob = backgroundScope.launch { vm.uiState.collect {} }
+
+        drainAll()
+        assertFalse(vm.uiState.value.isSettingsLoaded)
+
+        deferredSettingsRepo.emit(AppSettings(language = AppLanguage.AR))
+        drainAll()
+        assertTrue(vm.uiState.value.isSettingsLoaded)
+        assertEquals(AppLanguage.AR, vm.uiState.value.settings.language)
+        collectJob.cancel()
+    }
+
+    @Test
+    fun submitSearchPersistsNormalizedHistoryAndIgnoresBlankQueries() = runTest(mainTestDispatcher) {
         startCollecting()
-        advanceUntilIdle()
+        drainAll()
 
         viewModel.submitSearch("   ")
-        advanceUntilIdle()
+        drainAll()
         assertTrue(viewModel.uiState.value.searchHistory.isEmpty())
 
         viewModel.onDiscoverCategorySelected(ContentType.MANHWA)
         viewModel.submitSearch("  اَلْكُتُبُ  ")
-        advanceUntilIdle()
+        drainAll()
         assertEquals("اَلْكُتُبُ", viewModel.uiState.value.discoverFilter.lastSubmittedQuery)
         assertEquals(1, viewModel.uiState.value.searchHistory.size)
         assertEquals(ContentType.MANHWA, viewModel.uiState.value.searchHistory.first().categoryFilter)
 
-        // Same normalized Arabic query updates rather than duplicating.
         viewModel.submitSearch("الكتب")
-        advanceUntilIdle()
+        drainAll()
         assertEquals(1, viewModel.uiState.value.searchHistory.size)
 
         viewModel.clearSearchHistory("Cleared!")
-        advanceUntilIdle()
+        drainAll()
         assertTrue(viewModel.uiState.value.searchHistory.isEmpty())
-        assertEquals("Cleared!", viewModel.uiState.value.transientMessage)
+        assertEquals(UiMessage.Dynamic("Cleared!"), viewModel.uiState.value.transientMessage)
 
         viewModel.consumeTransientMessage()
-        advanceUntilIdle()
+        drainAll()
         assertNull(viewModel.uiState.value.transientMessage)
     }
 
     @Test
-    fun createCollectionValidatesLengthRejectsDuplicatesAndDeletesCleanly() = runTest(testDispatcher) {
+    fun createCollectionInvokesCallbacksOnMainAndValidatesErrors() = runTest(mainTestDispatcher) {
         startCollecting()
-        advanceUntilIdle()
+        drainAll()
 
-        var error: String? = null
+        var error: AppError? = null
+        var errorThread: Thread? = null
         var succeeded = false
+        var successThread: Thread? = null
 
-        viewModel.createCollection("A", { error = it }, { succeeded = true })
-        advanceUntilIdle()
-        assertNotNull(error)
-        assertEquals(false, succeeded)
+        viewModel.createCollection(
+            "A",
+            onError = {
+                errorThread = Thread.currentThread()
+                error = it
+            },
+            onSuccess = { succeeded = true }
+        )
+        drainAll()
+        assertSame(mainThread, errorThread)
+        assertNotEquals("app-vm-test-io", errorThread?.name?.substringBefore(" @"))
+        assertEquals(AppErrorCode.COLLECTION_NAME_TOO_SHORT, error?.code)
+        assertFalse(succeeded)
 
         error = null
-        viewModel.createCollection("Reading List", { error = it }, { succeeded = true })
-        advanceUntilIdle()
+        viewModel.createCollection(
+            "Reading List",
+            onError = { error = it },
+            onSuccess = {
+                successThread = Thread.currentThread()
+                succeeded = true
+            }
+        )
+        drainAll()
         assertNull(error)
         assertTrue(succeeded)
+        assertSame(mainThread, successThread)
         assertEquals(1, viewModel.uiState.value.collections.size)
 
-        var duplicateError: String? = null
-        viewModel.createCollection("Reading List", { duplicateError = it }, {})
-        advanceUntilIdle()
-        assertNotNull(duplicateError)
+        var duplicateError: AppError? = null
+        var duplicateThread: Thread? = null
+        viewModel.createCollection(
+            "Reading List",
+            onError = {
+                duplicateThread = Thread.currentThread()
+                duplicateError = it
+            },
+            onSuccess = {}
+        )
+        drainAll()
+        assertSame(mainThread, duplicateThread)
+        assertEquals(AppErrorCode.COLLECTION_DUPLICATE, duplicateError?.code)
 
         val colId = viewModel.uiState.value.collections.first().collectionId
         viewModel.deleteCollection(colId)
-        advanceUntilIdle()
+        drainAll()
         assertTrue(viewModel.uiState.value.collections.isEmpty())
     }
 
     @Test
-    fun repositoryLifecycleValidatesHttpsAndBlocksDeletionWithInstalledExtensions() = runTest(testDispatcher) {
+    fun repositoryLifecycleDispatchesCallbacksOnMainAndBlocksRemovalWithExtensions() = runTest(mainTestDispatcher) {
         startCollecting()
-        advanceUntilIdle()
+        drainAll()
 
-        var httpError: String? = null
-        viewModel.addExternalRepository("Bad", "http://example.org/repo.json", { httpError = it }, {})
-        advanceUntilIdle()
+        var httpError: AppError? = null
+        var httpErrorThread: Thread? = null
+        viewModel.addExternalRepository(
+            "Bad",
+            "http://example.org/repo.json",
+            onError = {
+                httpErrorThread = Thread.currentThread()
+                httpError = it
+            },
+            onSuccess = {}
+        )
+        drainAll()
+        assertSame(mainThread, httpErrorThread)
+        assertNotEquals("app-vm-test-io", httpErrorThread?.name?.substringBefore(" @"))
         assertNotNull(httpError)
         assertTrue(viewModel.uiState.value.repositories.isEmpty())
 
         var success = false
-        viewModel.addExternalRepository("Community", "https://repo.example.org/index.json", {}, { success = true })
-        advanceUntilIdle()
+        var successThread: Thread? = null
+        viewModel.addExternalRepository(
+            "Community",
+            "https://repo.example.org/index.json",
+            onError = {},
+            onSuccess = {
+                successThread = Thread.currentThread()
+                success = true
+            }
+        )
+        drainAll()
         assertTrue(success)
+        assertSame(mainThread, successThread)
         val repo = viewModel.uiState.value.repositories.first()
 
-        // Toggle enabled persists.
         viewModel.setRepositoryEnabled(repo.repoId, false)
-        advanceUntilIdle()
+        drainAll()
         assertEquals(false, viewModel.uiState.value.repositories.first().isEnabled)
 
-        // Attach an extension and confirm removal is blocked with an error message.
         libraryRepo.extensionsFlow.value = listOf(
             ExtensionRecord(
                 extensionId = "org.test.ext",
@@ -185,22 +282,22 @@ class AppViewModelTest {
                 installedAtEpochMs = 1L
             )
         )
-        advanceUntilIdle()
+        drainAll()
         viewModel.removeRepository(repo.repoId)
-        advanceUntilIdle()
+        drainAll()
         assertEquals(1, viewModel.uiState.value.repositories.size)
-        assertNotNull(viewModel.uiState.value.transientMessage)
+        val msg = viewModel.uiState.value.transientMessage as? UiMessage.Error
+        assertEquals(AppErrorCode.REPO_HAS_EXTENSIONS, msg?.error?.code)
 
-        // Once extension is uninstalled, removal succeeds.
         libraryRepo.extensionsFlow.value = emptyList()
         viewModel.consumeTransientMessage()
         viewModel.removeRepository(repo.repoId)
-        advanceUntilIdle()
+        drainAll()
         assertTrue(viewModel.uiState.value.repositories.isEmpty())
     }
 
     @Test
-    fun downloadActionsAndSettingsUpdatesPropagateReactively() = runTest(testDispatcher) {
+    fun downloadActionsAndSettingsUpdatesPropagateReactively() = runTest(mainTestDispatcher) {
         libraryRepo.downloadsFlow.value = listOf(
             DownloadItem(
                 downloadId = "dl1",
@@ -221,23 +318,27 @@ class AppViewModelTest {
             )
         )
         startCollecting()
-        advanceUntilIdle()
+        drainAll()
 
         viewModel.cancelDownload("dl1")
-        advanceUntilIdle()
+        drainAll()
         assertEquals(DownloadStatus.CANCELLED, viewModel.uiState.value.downloads.first().status)
 
         viewModel.retryDownload("dl1")
-        advanceUntilIdle()
-        assertEquals(DownloadStatus.QUEUED, viewModel.uiState.value.downloads.first().status)
+        drainAll()
+        val retried = viewModel.uiState.value.downloads.first()
+        assertEquals(DownloadStatus.QUEUED, retried.status)
+        assertEquals(0L, retried.bytesDownloaded)
+        assertEquals(0, retried.progressPercent)
+        assertEquals(1, retried.retryCount)
 
         viewModel.setThemeMode(ThemeMode.AMOLED)
         viewModel.setLanguage(AppLanguage.AR)
         viewModel.setDownloadWifiOnly(false)
         viewModel.setDefaultComicDirection(ReadingDirection.RTL)
-        viewModel.setEpubFontSizeSp(40f) // must clamp to 32f
-        viewModel.setEpubLineHeight(0.5f) // must clamp to 1.2f
-        advanceUntilIdle()
+        viewModel.setEpubFontSizeSp(40f)
+        viewModel.setEpubLineHeight(0.5f)
+        drainAll()
 
         val settings = viewModel.uiState.value.settings
         assertEquals(ThemeMode.AMOLED, settings.themeMode)
@@ -247,6 +348,36 @@ class AppViewModelTest {
         assertEquals(32f, settings.epubFontSizeSp, 0.001f)
         assertEquals(1.2f, settings.epubLineHeight, 0.001f)
         assertEquals(StorageSnapshot(1024L, 4096L), viewModel.uiState.value.storage)
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun viewModelFactoryRejectsUnknownViewModelClass() {
+        val dispatchers = object : DispatcherProvider {
+            override val main: CoroutineDispatcher = mainTestDispatcher
+            override val io: CoroutineDispatcher = ioDispatcher
+            override val default: CoroutineDispatcher = ioDispatcher
+        }
+        val storage = object : StorageStatsProvider {
+            override fun readSnapshot(): StorageSnapshot = StorageSnapshot(0L, 0L)
+        }
+        val factory = AppViewModel.provideFactory(libraryRepo, settingsRepo, storage, dispatchers)
+        factory.create(UnrelatedViewModel::class.java)
+    }
+
+    private class UnrelatedViewModel : ViewModel()
+
+    private class DeferredSettingsRepository : SettingsRepository {
+        private val flow = MutableSharedFlow<AppSettings>(replay = 0)
+        suspend fun emit(value: AppSettings) = flow.emit(value)
+        override val settings: Flow<AppSettings> = flow
+        override suspend fun setThemeMode(mode: ThemeMode) {}
+        override suspend fun setDynamicColor(enabled: Boolean) {}
+        override suspend fun setLanguage(language: AppLanguage) {}
+        override suspend fun setDownloadWifiOnly(wifiOnly: Boolean) {}
+        override suspend fun setAutoUpdateExtensions(enabled: Boolean) {}
+        override suspend fun setDefaultComicDirection(direction: ReadingDirection) {}
+        override suspend fun setEpubFontSizeSp(sizeSp: Float) {}
+        override suspend fun setEpubLineHeight(lineHeight: Float) {}
     }
 
     private class FakeSettingsRepository : SettingsRepository {
@@ -276,9 +407,11 @@ class AppViewModelTest {
 
         override suspend fun createCollection(name: String): AppResult<Unit> {
             val trimmed = name.trim()
-            if (trimmed.length < 2) return AppResult.Failure(AppError.Validation("Too short"))
+            if (trimmed.length < 2) {
+                return AppResult.Failure(AppError.Validation("Too short", AppErrorCode.COLLECTION_NAME_TOO_SHORT))
+            }
             if (collectionsFlow.value.any { it.name == trimmed }) {
-                return AppResult.Failure(AppError.Conflict("Duplicate"))
+                return AppResult.Failure(AppError.Conflict("Duplicate", AppErrorCode.COLLECTION_DUPLICATE))
             }
             collectionsFlow.value = collectionsFlow.value + UserCollection("col_${collectionsFlow.value.size + 1}", trimmed, 0, 0, 1L)
             return AppResult.Success(Unit)
@@ -311,13 +444,23 @@ class AppViewModelTest {
 
         override suspend fun cancelDownload(downloadId: String) {
             downloadsFlow.value = downloadsFlow.value.map {
-                if (it.downloadId == downloadId) it.copy(status = DownloadStatus.CANCELLED) else it
+                if (it.downloadId == downloadId && it.status in setOf(DownloadStatus.QUEUED, DownloadStatus.DOWNLOADING, DownloadStatus.PAUSED)) {
+                    it.copy(status = DownloadStatus.CANCELLED)
+                } else it
             }
         }
 
         override suspend fun retryDownload(downloadId: String) {
             downloadsFlow.value = downloadsFlow.value.map {
-                if (it.downloadId == downloadId) it.copy(status = DownloadStatus.QUEUED) else it
+                if (it.downloadId == downloadId && it.status in setOf(DownloadStatus.FAILED, DownloadStatus.CANCELLED)) {
+                    it.copy(
+                        status = DownloadStatus.QUEUED,
+                        bytesDownloaded = 0L,
+                        progressPercent = 0,
+                        errorMessage = null,
+                        retryCount = it.retryCount + 1
+                    )
+                } else it
             }
         }
 
@@ -325,12 +468,12 @@ class AppViewModelTest {
 
         override suspend fun addExternalRepository(name: String, rawUrl: String): AppResult<RepositoryRecord> {
             val valid = when (val res = InputValidators.validateRepositoryUrl(rawUrl)) {
-                is UrlValidationResult.Invalid -> return AppResult.Failure(AppError.Validation(res.reason))
+                is UrlValidationResult.Invalid -> return AppResult.Failure(AppError.Validation(res.reason, AppErrorCode.URL_MALFORMED))
                 is UrlValidationResult.Valid -> res.normalizedUrl
             }
             val repoId = ContentIdentity.computeStableRepoId(valid)
             if (reposFlow.value.any { it.repoId == repoId }) {
-                return AppResult.Failure(AppError.Conflict("Already exists"))
+                return AppResult.Failure(AppError.Conflict("Already exists", AppErrorCode.REPO_DUPLICATE))
             }
             val rec = RepositoryRecord(repoId, name.trim(), valid, RepositoryTier.EXTERNAL, null, null, true, RepositoryHealth.UNKNOWN, null, null, 1L)
             reposFlow.value = reposFlow.value + rec
@@ -343,7 +486,7 @@ class AppViewModelTest {
 
         override suspend fun removeRepository(repoId: String): AppResult<Unit> {
             if (extensionsFlow.value.any { it.repoId == repoId }) {
-                return AppResult.Failure(AppError.Conflict("Has installed extensions"))
+                return AppResult.Failure(AppError.Conflict("Has installed extensions", AppErrorCode.REPO_HAS_EXTENSIONS))
             }
             reposFlow.value = reposFlow.value.filterNot { it.repoId == repoId }
             return AppResult.Success(Unit)

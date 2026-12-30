@@ -29,10 +29,21 @@ class ContentIdentityTest {
     }
 
     @Test
-    fun repoIdNormalizesCaseAndTrailingSlash() {
-        val a = ContentIdentity.computeStableRepoId("https://Example.org/Repo/index.json/")
+    fun repoIdNormalizesSchemeHostDefaultPortAndTrailingSlash() {
+        val a = ContentIdentity.computeStableRepoId("HTTPS://Example.ORG:443/repo/index.json/")
         val b = ContentIdentity.computeStableRepoId("https://example.org/repo/index.json")
         assertEquals(a, b)
+    }
+
+    @Test
+    fun repoIdPreservesRfc3986PathAndQueryCase() {
+        val upperPath = ContentIdentity.computeStableRepoId("https://example.org/Repo/index.json")
+        val lowerPath = ContentIdentity.computeStableRepoId("https://example.org/repo/index.json")
+        assertNotEquals(upperPath, lowerPath)
+
+        val upperQuery = ContentIdentity.computeStableRepoId("https://example.org/repo/index.json?Channel=Alpha")
+        val lowerQuery = ContentIdentity.computeStableRepoId("https://example.org/repo/index.json?Channel=alpha")
+        assertNotEquals(upperQuery, lowerQuery)
     }
 
     @Test(expected = IllegalArgumentException::class)

@@ -28,10 +28,14 @@ import com.booksmanhwa.platform.database.entity.SeriesEntity
 import kotlinx.serialization.json.Json
 
 internal object EntityMappers {
+    const val CORRUPT_PERMISSIONS_SENTINEL = "__CORRUPT_PERMISSIONS_METADATA__"
     private val json = Json { ignoreUnknownKeys = true }
 
     private fun decodeStringList(raw: String): List<String> =
         runCatching { json.decodeFromString<List<String>>(raw) }.getOrDefault(emptyList())
+
+    private fun decodeStringListStrict(raw: String): List<String>? =
+        runCatching { json.decodeFromString<List<String>>(raw) }.getOrNull()
 
     private fun encodeStringList(list: List<String>): String =
         json.encodeToString(list)
@@ -67,27 +71,35 @@ internal object EntityMappers {
         addedAtEpochMs = addedAtEpochMs
     )
 
-    fun ExtensionEntity.toDomain(): ExtensionRecord = ExtensionRecord(
-        extensionId = extensionId,
-        repoId = repoId,
-        name = name,
-        description = description,
-        author = author,
-        versionName = versionName,
-        versionCode = versionCode,
-        apiVersion = apiVersion,
-        runtimeType = safeEnum(runtimeType, ExtensionRuntimeType.QUICKJS_SANDBOX),
-        supportedTypes = decodeStringList(supportedTypesJson).mapNotNull { name ->
-            ContentType.entries.firstOrNull { it.name == name }
-        },
-        supportedLanguages = decodeStringList(supportedLanguagesJson),
-        requiredPermissions = decodeStringList(requiredPermissionsJson),
-        isEnabled = isEnabled,
-        autoUpdate = autoUpdate,
-        consecutiveFailures = consecutiveFailures,
-        lastError = lastError,
-        installedAtEpochMs = installedAtEpochMs
-    )
+    fun ExtensionEntity.toDomain(): ExtensionRecord {
+        val parsedPermissions = decodeStringListStrict(requiredPermissionsJson)
+        val hasCorruptPermissions = parsedPermissions == null
+        return ExtensionRecord(
+            extensionId = extensionId,
+            repoId = repoId,
+            name = name,
+            description = description,
+            author = author,
+            versionName = versionName,
+            versionCode = versionCode,
+            apiVersion = apiVersion,
+            runtimeType = safeEnum(runtimeType, ExtensionRuntimeType.DECLARATIVE_PIPELINE),
+            supportedTypes = decodeStringList(supportedTypesJson).mapNotNull { name ->
+                ContentType.entries.firstOrNull { it.name == name }
+            },
+            supportedLanguages = decodeStringList(supportedLanguagesJson),
+            requiredPermissions = parsedPermissions ?: listOf(CORRUPT_PERMISSIONS_SENTINEL),
+            isEnabled = if (hasCorruptPermissions) false else isEnabled,
+            autoUpdate = if (hasCorruptPermissions) false else autoUpdate,
+            consecutiveFailures = consecutiveFailures,
+            lastError = if (hasCorruptPermissions) {
+                lastError ?: "Corrupt permissions metadata; extension disabled for safety"
+            } else {
+                lastError
+            },
+            installedAtEpochMs = installedAtEpochMs
+        )
+    }
 
     fun BookEntity.toDomain(): Book = Book(
         id = id,
@@ -182,7 +194,7 @@ internal object EntityMappers {
         itemTitle = itemTitle,
         chapterId = chapterId,
         chapterTitle = chapterTitle,
-        status = safeEnum(status, DownloadStatus.QUEUED),
+        status = safeEnum(status, DownloadStatus.FAILED),
         bytesDownloaded = bytesDownloaded,
         totalBytes = totalBytes,
         progressPercent = progressPercent,

@@ -30,8 +30,10 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -64,7 +66,9 @@ fun SettingsScreen(
     onOpenExtensions: () -> Unit
 ) {
     val settings = uiState.settings
-    var showClearDialog by remember { mutableStateOf(false) }
+    var showClearDialog by rememberSaveable { mutableStateOf(false) }
+    var sliderFontSize by remember(settings.epubFontSizeSp) { mutableFloatStateOf(settings.epubFontSizeSp) }
+    var sliderLineHeight by remember(settings.epubLineHeight) { mutableFloatStateOf(settings.epubLineHeight) }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -151,26 +155,28 @@ fun SettingsScreen(
                 Text(
                     text = stringResource(
                         R.string.settings_epub_font_size,
-                        settings.epubFontSizeSp.roundToInt()
+                        sliderFontSize.roundToInt()
                     ),
                     style = MaterialTheme.typography.labelLarge
                 )
                 Slider(
-                    value = settings.epubFontSizeSp,
-                    onValueChange = onEpubFontSizeChanged,
+                    value = sliderFontSize,
+                    onValueChange = { sliderFontSize = it },
+                    onValueChangeFinished = { onEpubFontSizeChanged(sliderFontSize) },
                     valueRange = 12f..32f,
                     steps = 19
                 )
                 Text(
                     text = stringResource(
                         R.string.settings_epub_line_height,
-                        settings.epubLineHeight
+                        sliderLineHeight
                     ),
                     style = MaterialTheme.typography.labelLarge
                 )
                 Slider(
-                    value = settings.epubLineHeight,
-                    onValueChange = onEpubLineHeightChanged,
+                    value = sliderLineHeight,
+                    onValueChange = { sliderLineHeight = it },
+                    onValueChangeFinished = { onEpubLineHeightChanged(sliderLineHeight) },
                     valueRange = 1.2f..2.2f,
                     steps = 9
                 )

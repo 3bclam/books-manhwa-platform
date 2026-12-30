@@ -220,4 +220,59 @@ class EntityMappersTest {
         assertNull(history.categoryFilter)
         assertEquals("Dune", history.query)
     }
+
+    @Test
+    fun unknownRuntimeAndDownloadStatusAndCorruptPermissionsFailSafe() {
+        val corruptExt = ExtensionEntity(
+            extensionId = "org.test.corrupt",
+            repoId = "r1",
+            name = "Corrupt Ext",
+            description = null,
+            author = "Author",
+            versionName = "1.0.0",
+            versionCode = 1,
+            apiVersion = 1,
+            runtimeType = "FUTURE_UNKNOWN_RUNTIME",
+            supportedTypesJson = "[\"BOOK\"]",
+            supportedLanguagesJson = "[\"en\"]",
+            requiredPermissionsJson = "{not-valid-json",
+            sha256 = "def",
+            localBundlePath = null,
+            isEnabled = true,
+            autoUpdate = true,
+            consecutiveFailures = 0,
+            lastError = null,
+            installedAtEpochMs = 10L
+        ).toDomain()
+
+        // Unknown runtime must fall back to DECLARATIVE_PIPELINE (never QUICKJS_SANDBOX).
+        assertEquals(ExtensionRuntimeType.DECLARATIVE_PIPELINE, corruptExt.runtimeType)
+        // Corrupt permissions metadata must fail closed: disabled, non-empty sentinel, and error message set.
+        assertEquals(false, corruptExt.isEnabled)
+        assertEquals(false, corruptExt.autoUpdate)
+        assertEquals(listOf(EntityMappers.CORRUPT_PERMISSIONS_SENTINEL), corruptExt.requiredPermissions)
+        org.junit.Assert.assertNotNull(corruptExt.lastError)
+
+        val corruptDownload = DownloadEntity(
+            downloadId = "dl_bad",
+            contentType = "BOOK",
+            itemId = "b1",
+            itemTitle = "Book",
+            chapterId = null,
+            chapterKey = "__root__",
+            chapterTitle = null,
+            status = "UNKNOWN_STATUS",
+            bytesDownloaded = 10L,
+            totalBytes = 100L,
+            progressPercent = 10,
+            localRelativePath = null,
+            errorMessage = null,
+            retryCount = 0,
+            workManagerId = null,
+            createdAtEpochMs = 1L,
+            updatedAtEpochMs = 2L
+        ).toDomain()
+        // Unknown download status must fail to FAILED (never auto-requeue to QUEUED).
+        assertEquals(DownloadStatus.FAILED, corruptDownload.status)
+    }
 }

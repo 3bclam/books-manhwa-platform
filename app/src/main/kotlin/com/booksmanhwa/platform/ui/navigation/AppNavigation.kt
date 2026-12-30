@@ -47,6 +47,7 @@ import com.booksmanhwa.platform.R
 import com.booksmanhwa.platform.core.model.ContentType
 import com.booksmanhwa.platform.ui.AppUiState
 import com.booksmanhwa.platform.ui.AppViewModel
+import com.booksmanhwa.platform.ui.asLocalizedString
 import com.booksmanhwa.platform.ui.screens.DiscoverScreen
 import com.booksmanhwa.platform.ui.screens.DownloadsScreen
 import com.booksmanhwa.platform.ui.screens.ExtensionsScreen
@@ -95,8 +96,9 @@ fun BooksManhwaAppRoot(
     val currentDestination = backStackEntry?.destination
     val snackbarHostState = remember { SnackbarHostState() }
 
-    LaunchedEffect(uiState.transientMessage) {
-        val msg = uiState.transientMessage ?: return@LaunchedEffect
+    val resolvedTransientMessage = uiState.transientMessage?.asLocalizedString()
+    LaunchedEffect(uiState.transientMessage, resolvedTransientMessage) {
+        val msg = resolvedTransientMessage ?: return@LaunchedEffect
         snackbarHostState.showSnackbar(msg)
         viewModel.consumeTransientMessage()
     }

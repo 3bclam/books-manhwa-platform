@@ -1,9 +1,14 @@
 package com.booksmanhwa.platform.database.repository
 
+import android.database.sqlite.SQLiteConstraintException
+import android.database.sqlite.SQLiteException
+import androidx.room.withTransaction
 import com.booksmanhwa.platform.core.common.ArabicNormalizer
 import com.booksmanhwa.platform.core.common.InputValidators
+import com.booksmanhwa.platform.core.common.UrlErrorCode
 import com.booksmanhwa.platform.core.common.UrlValidationResult
 import com.booksmanhwa.platform.core.model.AppError
+import com.booksmanhwa.platform.core.model.AppErrorCode
 import com.booksmanhwa.platform.core.model.AppResult
 import com.booksmanhwa.platform.core.model.ContentIdentity
 import com.booksmanhwa.platform.core.model.ContentType
@@ -21,6 +26,7 @@ import com.booksmanhwa.platform.database.entity.CollectionEntity
 import com.booksmanhwa.platform.database.entity.RepositoryEntity
 import com.booksmanhwa.platform.database.entity.SearchHistoryEntity
 import com.booksmanhwa.platform.database.mapper.EntityMappers.toDomain
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
@@ -59,7 +65,7 @@ class RoomLibraryRepository(
         return combine(
             db.bookDao().observeLibraryBooks(),
             db.seriesDao().observeLibrarySeries(),
-            db.readingProgressDao().observeRecent(200)
+            db.readingProgressDao().observeLatestPerItem()
         ) { books, series, progressList ->
             val latestProgress = progressList
                 .groupBy { "${it.contentType}:${it.itemId}" }
@@ -113,9 +119,14 @@ class RoomLibraryRepository(
     override suspend fun createCollection(name: String): AppResult<Unit> {
         val trimmed = name.trim()
         if (trimmed.length < 2) {
-            return AppResult.Failure(AppError.Validation("Collection name must be at least 2 characters"))
+            return AppResult.Failure(
+                AppError.Validation(
+                    reason = "Collection name must be at least 2 characters",
+                    code = AppErrorCode.COLLECTION_NAME_TOO_SHORT
+                )
+            )
         }
-        return runCatching {
+        return try {
             db.collectionDao().insert(
                 CollectionEntity(
                     collectionId = "col_${UUID.randomUUID()}",
@@ -125,8 +136,29 @@ class RoomLibraryRepository(
                 )
             )
             AppResult.Success(Unit)
-        }.getOrElse {
-            AppResult.Failure(AppError.Conflict("A collection with that name already exists"))
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: SQLiteConstraintException) {
+            AppResult.Failure(
+                AppError.Conflict(
+                    reason = "A collection with that name already exists",
+                    code = AppErrorCode.COLLECTION_DUPLICATE
+                )
+            )
+        } catch (e: SQLiteException) {
+            AppResult.Failure(
+                AppError.Storage(
+                    reason = e.message ?: "Database storage error",
+                    code = AppErrorCode.STORAGE_ERROR
+                )
+            )
+        } catch (e: Exception) {
+            AppResult.Failure(
+                AppError.Unknown(
+                    message = e.message ?: "Unexpected error",
+                    code = AppErrorCode.UNKNOWN_ERROR
+                )
+            )
         }
     }
 
@@ -142,16 +174,24 @@ class RoomLibraryRepository(
         if (trimmed.isEmpty()) return
         val normalized = ArabicNormalizer.normalize(trimmed)
         if (normalized.isEmpty()) return
-        val existing = db.searchHistoryDao().findByNormalized(normalized)
-        db.searchHistoryDao().upsert(
-            SearchHistoryEntity(
-                id = existing?.id ?: 0L,
-                query = trimmed,
-                normalizedQuery = normalized,
-                categoryFilter = category?.name,
-                searchedAtEpochMs = clockMs()
-            )
-        )
+        try {
+            db.withTransaction {
+                val existing = db.searchHistoryDao().findByNormalized(normalized)
+                db.searchHistoryDao().upsert(
+                    SearchHistoryEntity(
+                        id = existing?.id ?: 0L,
+                        query = trimmed,
+                        normalizedQuery = normalized,
+                        categoryFilter = category?.name,
+                        searchedAtEpochMs = clockMs()
+                    )
+                )
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: SQLiteConstraintException) {
+            // Concurrent duplicate normalizedQuery insert; ignore safely instead of crashing.
+        }
     }
 
     override suspend fun deleteSearchEntry(id: Long) {
@@ -166,19 +206,27 @@ class RoomLibraryRepository(
         db.downloadDao().observeAll().map { list -> list.map { it.toDomain() } }
 
     override suspend fun cancelDownload(downloadId: String) {
-        db.downloadDao().updateStatus(
+        db.downloadDao().updateStatusIfIn(
             downloadId = downloadId,
-            status = DownloadStatus.CANCELLED.name,
+            newStatus = DownloadStatus.CANCELLED.name,
+            allowedFromStatuses = listOf(
+                DownloadStatus.QUEUED.name,
+                DownloadStatus.DOWNLOADING.name,
+                DownloadStatus.PAUSED.name
+            ),
             errorMessage = null,
             updatedAt = clockMs()
         )
     }
 
     override suspend fun retryDownload(downloadId: String) {
-        db.downloadDao().updateStatus(
+        db.downloadDao().retryDownloadIfIn(
             downloadId = downloadId,
-            status = DownloadStatus.QUEUED.name,
-            errorMessage = null,
+            queuedStatus = DownloadStatus.QUEUED.name,
+            allowedFromStatuses = listOf(
+                DownloadStatus.FAILED.name,
+                DownloadStatus.CANCELLED.name
+            ),
             updatedAt = clockMs()
         )
     }
@@ -189,32 +237,66 @@ class RoomLibraryRepository(
     override suspend fun addExternalRepository(name: String, rawUrl: String): AppResult<RepositoryRecord> {
         val trimmedName = name.trim()
         if (trimmedName.length < 2) {
-            return AppResult.Failure(AppError.Validation("Repository name must be at least 2 characters"))
+            return AppResult.Failure(
+                AppError.Validation(
+                    reason = "Repository name must be at least 2 characters",
+                    code = AppErrorCode.REPO_NAME_TOO_SHORT
+                )
+            )
         }
         val validatedUrl = when (val res = InputValidators.validateRepositoryUrl(rawUrl)) {
-            is UrlValidationResult.Invalid -> return AppResult.Failure(AppError.Validation(res.reason))
+            is UrlValidationResult.Invalid -> return AppResult.Failure(
+                AppError.Validation(reason = res.reason, code = res.code.toAppErrorCode())
+            )
             is UrlValidationResult.Valid -> res.normalizedUrl
         }
         val repoId = ContentIdentity.computeStableRepoId(validatedUrl)
-        if (db.repositoryDao().getById(repoId) != null) {
-            return AppResult.Failure(AppError.Conflict("Repository URL is already registered"))
+        return try {
+            db.withTransaction {
+                if (db.repositoryDao().getById(repoId) != null ||
+                    db.repositoryDao().getByManifestUrl(validatedUrl) != null
+                ) {
+                    return@withTransaction AppResult.Failure(
+                        AppError.Conflict(
+                            reason = "Repository URL is already registered",
+                            code = AppErrorCode.REPO_DUPLICATE
+                        )
+                    )
+                }
+                val entity = RepositoryEntity(
+                    repoId = repoId,
+                    name = trimmedName,
+                    manifestUrl = validatedUrl,
+                    tier = RepositoryTier.EXTERNAL.name,
+                    signingKeyId = null,
+                    signingPublicKeyBase64 = null,
+                    isEnabled = true,
+                    // Manifest fetching and Ed25519 signature verification are implemented in Phase 2.
+                    health = RepositoryHealth.UNKNOWN.name,
+                    lastError = null,
+                    lastCheckedAtEpochMs = null,
+                    addedAtEpochMs = clockMs()
+                )
+                db.repositoryDao().upsert(entity)
+                AppResult.Success(entity.toDomain())
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: SQLiteConstraintException) {
+            AppResult.Failure(
+                AppError.Conflict(
+                    reason = "Repository URL is already registered",
+                    code = AppErrorCode.REPO_DUPLICATE
+                )
+            )
+        } catch (e: SQLiteException) {
+            AppResult.Failure(
+                AppError.Storage(
+                    reason = e.message ?: "Database storage error",
+                    code = AppErrorCode.STORAGE_ERROR
+                )
+            )
         }
-        val entity = RepositoryEntity(
-            repoId = repoId,
-            name = trimmedName,
-            manifestUrl = validatedUrl,
-            tier = RepositoryTier.EXTERNAL.name,
-            signingKeyId = null,
-            signingPublicKeyBase64 = null,
-            isEnabled = true,
-            // Manifest fetching and Ed25519 signature verification are implemented in Phase 2.
-            health = RepositoryHealth.UNKNOWN.name,
-            lastError = null,
-            lastCheckedAtEpochMs = null,
-            addedAtEpochMs = clockMs()
-        )
-        db.repositoryDao().upsert(entity)
-        return AppResult.Success(entity.toDomain())
     }
 
     override suspend fun setRepositoryEnabled(repoId: String, enabled: Boolean) {
@@ -222,14 +304,37 @@ class RoomLibraryRepository(
     }
 
     override suspend fun removeRepository(repoId: String): AppResult<Unit> {
-        val installed = db.extensionDao().getByRepoId(repoId)
-        if (installed.isNotEmpty()) {
-            return AppResult.Failure(
-                AppError.Conflict("Uninstall extensions belonging to this repository before removing it")
+        return try {
+            db.withTransaction {
+                val installed = db.extensionDao().getByRepoId(repoId)
+                if (installed.isNotEmpty()) {
+                    return@withTransaction AppResult.Failure(
+                        AppError.Conflict(
+                            reason = "Uninstall extensions belonging to this repository before removing it",
+                            code = AppErrorCode.REPO_HAS_EXTENSIONS
+                        )
+                    )
+                }
+                db.repositoryDao().deleteById(repoId)
+                AppResult.Success(Unit)
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: SQLiteConstraintException) {
+            AppResult.Failure(
+                AppError.Conflict(
+                    reason = "Uninstall extensions belonging to this repository before removing it",
+                    code = AppErrorCode.REPO_HAS_EXTENSIONS
+                )
+            )
+        } catch (e: SQLiteException) {
+            AppResult.Failure(
+                AppError.Storage(
+                    reason = e.message ?: "Database storage error",
+                    code = AppErrorCode.STORAGE_ERROR
+                )
             )
         }
-        db.repositoryDao().deleteById(repoId)
-        return AppResult.Success(Unit)
     }
 
     override fun observeExtensions(): Flow<List<ExtensionRecord>> =
@@ -237,5 +342,15 @@ class RoomLibraryRepository(
 
     override suspend fun setExtensionEnabled(extensionId: String, enabled: Boolean) {
         db.extensionDao().setEnabled(extensionId, enabled)
+    }
+
+    private fun UrlErrorCode.toAppErrorCode(): AppErrorCode = when (this) {
+        UrlErrorCode.EMPTY -> AppErrorCode.URL_EMPTY
+        UrlErrorCode.MALFORMED -> AppErrorCode.URL_MALFORMED
+        UrlErrorCode.HTTPS_REQUIRED -> AppErrorCode.URL_HTTPS_REQUIRED
+        UrlErrorCode.USERINFO_FORBIDDEN -> AppErrorCode.URL_USERINFO_FORBIDDEN
+        UrlErrorCode.MISSING_HOST -> AppErrorCode.URL_MISSING_HOST
+        UrlErrorCode.INVALID_PORT -> AppErrorCode.URL_INVALID_PORT
+        UrlErrorCode.BLOCKED_HOST -> AppErrorCode.URL_BLOCKED_HOST
     }
 }

@@ -17,6 +17,7 @@
     <string name="action_delete">Delete</string>
     <string name="action_remove">Remove</string>
     <string name="action_retry">Retry</string>
+    <string name="action_refresh_storage">Refresh storage</string>
     <string name="action_clear_all">Clear all</string>
     <string name="action_back">Back</string>
     <string name="action_open_extensions">Manage extensions</string>
@@ -163,6 +164,37 @@
     <string name="extensions_security_banner">Extensions run inside a restricted sandbox with domain allowlists and signature checks. Arbitrary .dex execution is forbidden.</string>
     <string name="extensions_empty_title">No extensions installed</string>
     <string name="extensions_empty_msg">The sandboxed extension runtime and legal public-domain sample extension are scheduled for Phases 2–3.</string>
+    <string name="extension_version_api">v%1$s · API %2$d</string>
+
+    <!-- Download Statuses & Units -->
+    <string name="download_status_queued">Queued</string>
+    <string name="download_status_downloading">Downloading</string>
+    <string name="download_status_paused">Paused</string>
+    <string name="download_status_completed">Completed</string>
+    <string name="download_status_failed">Failed</string>
+    <string name="download_status_cancelled">Cancelled</string>
+    <string name="unit_bytes">B</string>
+    <string name="unit_kb">KB</string>
+    <string name="unit_mb">MB</string>
+    <string name="unit_gb">GB</string>
+    <string name="unit_tb">TB</string>
+
+    <!-- Localized Validation & Repository Errors -->
+    <string name="error_collection_name_too_short">Collection name must be at least 2 characters.</string>
+    <string name="error_collection_duplicate">A collection with that name already exists.</string>
+    <string name="error_repo_name_too_short">Repository name must be at least 2 characters.</string>
+    <string name="error_repo_duplicate">Repository URL is already registered.</string>
+    <string name="error_repo_has_extensions">Uninstall extensions belonging to this repository before removing it.</string>
+    <string name="error_url_empty">URL must not be empty.</string>
+    <string name="error_url_malformed">Malformed URL syntax.</string>
+    <string name="error_url_https_required">Repository URL must use HTTPS.</string>
+    <string name="error_url_userinfo_forbidden">Credentials inside URLs are not allowed.</string>
+    <string name="error_url_missing_host">URL is missing a valid hostname.</string>
+    <string name="error_url_invalid_port">Malformed URL authority or port out of range.</string>
+    <string name="error_url_blocked_host">Local, reserved, or non-public hostnames are blocked.</string>
+    <string name="error_not_found">Not found: %1$s</string>
+    <string name="error_storage">Database storage error occurred.</string>
+    <string name="error_unknown">An unexpected error occurred.</string>
 
     <plurals name="collection_item_count">
         <item quantity="zero">No items</item>

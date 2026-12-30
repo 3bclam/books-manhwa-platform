@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Add
@@ -33,35 +34,54 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextDirection
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.booksmanhwa.platform.R
 import com.booksmanhwa.platform.core.designsystem.components.EmptyStateCard
 import com.booksmanhwa.platform.core.designsystem.components.StatusPill
+import com.booksmanhwa.platform.core.model.AppError
+import com.booksmanhwa.platform.core.model.AppErrorCode
 import com.booksmanhwa.platform.core.model.ExtensionRecord
 import com.booksmanhwa.platform.core.model.RepositoryRecord
 import com.booksmanhwa.platform.core.model.RepositoryTier
+import com.booksmanhwa.platform.ui.asLocalizedString
+import com.booksmanhwa.platform.ui.fallbackText
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun RepositoriesScreen(
     repositories: List<RepositoryRecord>,
     onBack: () -> Unit,
-    onAddRepository: (name: String, url: String, onError: (String) -> Unit, onSuccess: () -> Unit) -> Unit,
+    onAddRepository: (name: String, url: String, onError: (AppError) -> Unit, onSuccess: () -> Unit) -> Unit,
     onToggleEnabled: (String, Boolean) -> Unit,
     onRemoveRepository: (String) -> Unit
 ) {
-    var showAddDialog by remember { mutableStateOf(false) }
-    var nameInput by remember { mutableStateOf("") }
-    var urlInput by remember { mutableStateOf("") }
-    var formError by remember { mutableStateOf<String?>(null) }
-    var pendingDelete by remember { mutableStateOf<RepositoryRecord?>(null) }
+    var showAddDialog by rememberSaveable { mutableStateOf(false) }
+    var nameInput by rememberSaveable { mutableStateOf("") }
+    var urlInput by rememberSaveable { mutableStateOf("") }
+    var formErrorCode by rememberSaveable { mutableStateOf<String?>(null) }
+    var formErrorFallback by rememberSaveable { mutableStateOf<String?>(null) }
+    var isSubmitting by rememberSaveable { mutableStateOf(false) }
+    var pendingDeleteRepoId by rememberSaveable { mutableStateOf<String?>(null) }
+    val pendingDelete = pendingDeleteRepoId?.let { id -> repositories.firstOrNull { it.repoId == id } }
+    val formErrorText = when {
+        formErrorCode != null -> AppErrorCode.entries
+            .firstOrNull { it.name == formErrorCode }
+            ?.asLocalizedString(formErrorFallback.orEmpty())
+            ?: formErrorFallback
+        else -> formErrorFallback
+    }
 
     Scaffold(
         topBar = {
@@ -82,7 +102,9 @@ fun RepositoriesScreen(
                 onClick = {
                     nameInput = ""
                     urlInput = ""
-                    formError = null
+                    formErrorCode = null
+                    formErrorFallback = null
+                    isSubmitting = false
                     showAddDialog = true
                 }
             ) {
@@ -131,7 +153,9 @@ fun RepositoriesScreen(
                         onActionClick = {
                             nameInput = ""
                             urlInput = ""
-                            formError = null
+                            formErrorCode = null
+                            formErrorFallback = null
+                            isSubmitting = false
                             showAddDialog = true
                         }
                     )
@@ -166,11 +190,14 @@ fun RepositoriesScreen(
                                     emphasized = repo.tier == RepositoryTier.EXTERNAL
                                 )
                             }
-                            Text(
-                                text = repo.manifestUrl,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
+                            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                                Text(
+                                    text = repo.manifestUrl,
+                                    style = MaterialTheme.typography.bodySmall.copy(textDirection = TextDirection.Ltr),
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                            }
                             Text(
                                 text = stringResource(R.string.repos_health_unknown),
                                 style = MaterialTheme.typography.labelSmall,
@@ -185,7 +212,7 @@ fun RepositoriesScreen(
                                     checked = repo.isEnabled,
                                     onCheckedChange = { onToggleEnabled(repo.repoId, it) }
                                 )
-                                IconButton(onClick = { pendingDelete = repo }) {
+                                IconButton(onClick = { pendingDeleteRepoId = repo.repoId }) {
                                     Icon(
                                         Icons.Rounded.DeleteOutline,
                                         contentDescription = stringResource(R.string.action_remove)
@@ -201,7 +228,7 @@ fun RepositoriesScreen(
 
     if (showAddDialog) {
         AlertDialog(
-            onDismissRequest = { showAddDialog = false },
+            onDismissRequest = { if (!isSubmitting) showAddDialog = false },
             title = { Text(stringResource(R.string.repos_add)) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -209,21 +236,30 @@ fun RepositoriesScreen(
                         value = nameInput,
                         onValueChange = {
                             nameInput = it
-                            formError = null
+                            formErrorCode = null
+                            formErrorFallback = null
                         },
+                        enabled = !isSubmitting,
                         singleLine = true,
                         label = { Text(stringResource(R.string.repos_name_hint)) }
                     )
-                    OutlinedTextField(
-                        value = urlInput,
-                        onValueChange = {
-                            urlInput = it
-                            formError = null
-                        },
-                        singleLine = true,
-                        label = { Text(stringResource(R.string.repos_url_hint)) }
-                    )
-                    formError?.let {
+                    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                        OutlinedTextField(
+                            value = urlInput,
+                            onValueChange = {
+                                urlInput = it
+                                formErrorCode = null
+                                formErrorFallback = null
+                            },
+                            enabled = !isSubmitting,
+                            singleLine = true,
+                            textStyle = MaterialTheme.typography.bodyLarge.copy(textDirection = TextDirection.Ltr),
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
+                            label = { Text(stringResource(R.string.repos_url_hint)) },
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                    formErrorText?.let {
                         Text(
                             text = it,
                             style = MaterialTheme.typography.bodySmall,
@@ -234,12 +270,21 @@ fun RepositoriesScreen(
             },
             confirmButton = {
                 Button(
+                    enabled = !isSubmitting,
                     onClick = {
+                        isSubmitting = true
                         onAddRepository(
                             nameInput,
                             urlInput,
-                            { err -> formError = err },
-                            { showAddDialog = false }
+                            { err ->
+                                isSubmitting = false
+                                formErrorCode = err.code?.name
+                                formErrorFallback = err.fallbackText()
+                            },
+                            {
+                                isSubmitting = false
+                                showAddDialog = false
+                            }
                         )
                     }
                 ) {
@@ -247,7 +292,10 @@ fun RepositoriesScreen(
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showAddDialog = false }) {
+                TextButton(
+                    enabled = !isSubmitting,
+                    onClick = { showAddDialog = false }
+                ) {
                     Text(stringResource(R.string.action_cancel))
                 }
             }
@@ -256,21 +304,21 @@ fun RepositoriesScreen(
 
     pendingDelete?.let { repo ->
         AlertDialog(
-            onDismissRequest = { pendingDelete = null },
+            onDismissRequest = { pendingDeleteRepoId = null },
             title = { Text(stringResource(R.string.repos_delete_title)) },
             text = { Text(stringResource(R.string.repos_delete_msg, repo.name)) },
             confirmButton = {
                 Button(
                     onClick = {
                         onRemoveRepository(repo.repoId)
-                        pendingDelete = null
+                        pendingDeleteRepoId = null
                     }
                 ) {
                     Text(stringResource(R.string.action_remove))
                 }
             },
             dismissButton = {
-                TextButton(onClick = { pendingDelete = null }) {
+                TextButton(onClick = { pendingDeleteRepoId = null }) {
                     Text(stringResource(R.string.action_cancel))
                 }
             }
@@ -357,7 +405,7 @@ fun ExtensionsScreen(
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(text = ext.name, style = MaterialTheme.typography.titleMedium)
                                 Text(
-                                    text = "v${ext.versionName} · API ${ext.apiVersion}",
+                                    text = stringResource(R.string.extension_version_api, ext.versionName, ext.apiVersion),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )

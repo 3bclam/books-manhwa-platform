@@ -27,9 +27,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.core.os.ConfigurationCompat
 import com.booksmanhwa.platform.R
 import com.booksmanhwa.platform.core.designsystem.components.EmptyStateCard
 import com.booksmanhwa.platform.core.designsystem.components.StatusPill
@@ -101,7 +103,7 @@ fun DownloadsScreen(
                         Text(
                             text = stringResource(
                                 R.string.downloads_storage_app,
-                                formatBytes(uiState.storage.appOfflineBytes)
+                                formatLocalizedBytes(uiState.storage.appOfflineBytes)
                             ),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -109,7 +111,7 @@ fun DownloadsScreen(
                         Text(
                             text = stringResource(
                                 R.string.downloads_storage_free,
-                                formatBytes(uiState.storage.deviceAvailableBytes)
+                                formatLocalizedBytes(uiState.storage.deviceAvailableBytes)
                             ),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -118,7 +120,7 @@ fun DownloadsScreen(
                     IconButton(onClick = onRefreshStorage) {
                         Icon(
                             imageVector = Icons.Rounded.Refresh,
-                            contentDescription = stringResource(R.string.action_retry)
+                            contentDescription = stringResource(R.string.action_refresh_storage)
                         )
                     }
                 }
@@ -177,7 +179,7 @@ fun DownloadsScreen(
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.weight(1f)
                             )
-                            StatusPill(label = task.status.name)
+                            StatusPill(label = stringResource(task.status.labelRes()))
                         }
                         task.chapterTitle?.let {
                             Text(
@@ -221,14 +223,32 @@ fun DownloadsScreen(
     }
 }
 
-private fun formatBytes(bytes: Long): String {
-    if (bytes <= 0L) return "0 B"
-    val units = arrayOf("B", "KB", "MB", "GB", "TB")
+private fun DownloadStatus.labelRes(): Int = when (this) {
+    DownloadStatus.QUEUED -> R.string.download_status_queued
+    DownloadStatus.DOWNLOADING -> R.string.download_status_downloading
+    DownloadStatus.PAUSED -> R.string.download_status_paused
+    DownloadStatus.COMPLETED -> R.string.download_status_completed
+    DownloadStatus.FAILED -> R.string.download_status_failed
+    DownloadStatus.CANCELLED -> R.string.download_status_cancelled
+}
+
+@Composable
+private fun formatLocalizedBytes(bytes: Long): String {
+    val locale = ConfigurationCompat.getLocales(LocalConfiguration.current)[0] ?: Locale.getDefault()
+    val unitRes = intArrayOf(
+        R.string.unit_bytes,
+        R.string.unit_kb,
+        R.string.unit_mb,
+        R.string.unit_gb,
+        R.string.unit_tb
+    )
+    if (bytes <= 0L) return String.format(locale, "%d %s", 0, stringResource(unitRes[0]))
     var value = bytes.toDouble()
     var unitIdx = 0
-    while (value >= 1024.0 && unitIdx < units.lastIndex) {
+    while (value >= 1024.0 && unitIdx < unitRes.lastIndex) {
         value /= 1024.0
         unitIdx++
     }
-    return String.format(Locale.US, if (unitIdx == 0) "%.0f %s" else "%.1f %s", value, units[unitIdx])
+    val pattern = if (unitIdx == 0) "%.0f %s" else "%.1f %s"
+    return String.format(locale, pattern, value, stringResource(unitRes[unitIdx]))
 }

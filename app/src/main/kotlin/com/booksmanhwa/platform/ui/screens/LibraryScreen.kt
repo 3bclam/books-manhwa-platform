@@ -33,6 +33,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -43,23 +44,36 @@ import androidx.compose.ui.unit.dp
 import com.booksmanhwa.platform.R
 import com.booksmanhwa.platform.core.designsystem.components.EmptyStateCard
 import com.booksmanhwa.platform.core.designsystem.components.StatusPill
+import com.booksmanhwa.platform.core.model.AppError
+import com.booksmanhwa.platform.core.model.AppErrorCode
 import com.booksmanhwa.platform.core.model.ContentType
-import com.booksmanhwa.platform.core.model.UserCollection
 import com.booksmanhwa.platform.ui.AppUiState
 import com.booksmanhwa.platform.ui.LibraryFilter
+import com.booksmanhwa.platform.ui.asLocalizedString
+import com.booksmanhwa.platform.ui.fallbackText
 
 @Composable
 fun LibraryScreen(
     uiState: AppUiState,
     onFilterSelected: (LibraryFilter) -> Unit,
-    onCreateCollection: (name: String, onError: (String) -> Unit, onSuccess: () -> Unit) -> Unit,
+    onCreateCollection: (name: String, onError: (AppError) -> Unit, onSuccess: () -> Unit) -> Unit,
     onDeleteCollection: (String) -> Unit,
     onOpenDiscover: () -> Unit
 ) {
-    var showCreateDialog by remember { mutableStateOf(false) }
-    var newCollectionName by remember { mutableStateOf("") }
-    var collectionError by remember { mutableStateOf<String?>(null) }
-    var pendingDelete by remember { mutableStateOf<UserCollection?>(null) }
+    var showCreateDialog by rememberSaveable { mutableStateOf(false) }
+    var newCollectionName by rememberSaveable { mutableStateOf("") }
+    var collectionErrorCode by rememberSaveable { mutableStateOf<String?>(null) }
+    var collectionErrorFallback by rememberSaveable { mutableStateOf<String?>(null) }
+    var isSubmitting by rememberSaveable { mutableStateOf(false) }
+    var pendingDeleteId by rememberSaveable { mutableStateOf<String?>(null) }
+    val pendingDelete = pendingDeleteId?.let { id -> uiState.collections.firstOrNull { it.collectionId == id } }
+    val collectionErrorText = when {
+        collectionErrorCode != null -> AppErrorCode.entries
+            .firstOrNull { it.name == collectionErrorCode }
+            ?.asLocalizedString(collectionErrorFallback.orEmpty())
+            ?: collectionErrorFallback
+        else -> collectionErrorFallback
+    }
 
     val filters = remember {
         listOf(
@@ -96,7 +110,9 @@ fun LibraryScreen(
                 TextButton(
                     onClick = {
                         newCollectionName = ""
-                        collectionError = null
+                        collectionErrorCode = null
+                        collectionErrorFallback = null
+                        isSubmitting = false
                         showCreateDialog = true
                     }
                 ) {
@@ -131,7 +147,9 @@ fun LibraryScreen(
                         actionLabel = stringResource(R.string.library_new_collection),
                         onActionClick = {
                             newCollectionName = ""
-                            collectionError = null
+                            collectionErrorCode = null
+                            collectionErrorFallback = null
+                            isSubmitting = false
                             showCreateDialog = true
                         },
                         modifier = Modifier.padding(horizontal = 20.dp)
@@ -167,7 +185,7 @@ fun LibraryScreen(
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
-                            IconButton(onClick = { pendingDelete = col }) {
+                            IconButton(onClick = { pendingDeleteId = col.collectionId }) {
                                 Icon(
                                     Icons.Rounded.DeleteOutline,
                                     contentDescription = stringResource(R.string.action_delete)
@@ -253,7 +271,7 @@ fun LibraryScreen(
 
     if (showCreateDialog) {
         AlertDialog(
-            onDismissRequest = { showCreateDialog = false },
+            onDismissRequest = { if (!isSubmitting) showCreateDialog = false },
             title = { Text(stringResource(R.string.library_new_collection)) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -261,13 +279,15 @@ fun LibraryScreen(
                         value = newCollectionName,
                         onValueChange = {
                             newCollectionName = it
-                            collectionError = null
+                            collectionErrorCode = null
+                            collectionErrorFallback = null
                         },
+                        enabled = !isSubmitting,
                         singleLine = true,
                         label = { Text(stringResource(R.string.library_collection_name_hint)) },
-                        isError = collectionError != null
+                        isError = collectionErrorText != null
                     )
-                    collectionError?.let { err ->
+                    collectionErrorText?.let { err ->
                         Text(
                             text = err,
                             style = MaterialTheme.typography.bodySmall,
@@ -278,11 +298,18 @@ fun LibraryScreen(
             },
             confirmButton = {
                 Button(
+                    enabled = !isSubmitting,
                     onClick = {
+                        isSubmitting = true
                         onCreateCollection(
                             newCollectionName,
-                            { err -> collectionError = err },
+                            { err ->
+                                isSubmitting = false
+                                collectionErrorCode = err.code?.name
+                                collectionErrorFallback = err.fallbackText()
+                            },
                             {
+                                isSubmitting = false
                                 showCreateDialog = false
                                 onFilterSelected(LibraryFilter.COLLECTIONS)
                             }
@@ -293,7 +320,10 @@ fun LibraryScreen(
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showCreateDialog = false }) {
+                TextButton(
+                    enabled = !isSubmitting,
+                    onClick = { showCreateDialog = false }
+                ) {
                     Text(stringResource(R.string.action_cancel))
                 }
             }
@@ -302,21 +332,21 @@ fun LibraryScreen(
 
     pendingDelete?.let { col ->
         AlertDialog(
-            onDismissRequest = { pendingDelete = null },
+            onDismissRequest = { pendingDeleteId = null },
             title = { Text(stringResource(R.string.library_delete_collection_title)) },
             text = { Text(stringResource(R.string.library_delete_collection_msg, col.name)) },
             confirmButton = {
                 Button(
                     onClick = {
                         onDeleteCollection(col.collectionId)
-                        pendingDelete = null
+                        pendingDeleteId = null
                     }
                 ) {
                     Text(stringResource(R.string.action_delete))
                 }
             },
             dismissButton = {
-                TextButton(onClick = { pendingDelete = null }) {
+                TextButton(onClick = { pendingDeleteId = null }) {
                     Text(stringResource(R.string.action_cancel))
                 }
             }

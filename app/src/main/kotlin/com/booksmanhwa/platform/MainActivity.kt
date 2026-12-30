@@ -49,8 +49,10 @@ class MainActivity : ComponentActivity() {
                 }
             }
 
-            // Mirror system per-app language on Android 13+ when user explicitly switches.
-            LaunchedEffect(uiState.settings.language) {
+            // Mirror system per-app language on Android 13+ only after DataStore emits real settings
+            // so cold start does not wipe a previously persisted locale back to SYSTEM.
+            LaunchedEffect(uiState.isSettingsLoaded, uiState.settings.language) {
+                if (!uiState.isSettingsLoaded) return@LaunchedEffect
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                     val manager = getSystemService(LocaleManager::class.java)
                     val tag = uiState.settings.language.tag

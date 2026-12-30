@@ -26,6 +26,9 @@ interface RepositoryDao {
     @Query("SELECT * FROM repositories WHERE repoId = :repoId")
     suspend fun getById(repoId: String): RepositoryEntity?
 
+    @Query("SELECT * FROM repositories WHERE manifestUrl = :manifestUrl LIMIT 1")
+    suspend fun getByManifestUrl(manifestUrl: String): RepositoryEntity?
+
     @Upsert
     suspend fun upsert(entity: RepositoryEntity)
 
@@ -110,6 +113,22 @@ interface ReadingProgressDao {
     @Query("SELECT * FROM reading_progress ORDER BY updatedAtEpochMs DESC LIMIT :limit")
     fun observeRecent(limit: Int = 20): Flow<List<ReadingProgressEntity>>
 
+    @Query(
+        """
+        SELECT rp.*
+        FROM reading_progress rp
+        INNER JOIN (
+            SELECT contentType, itemId, MAX(updatedAtEpochMs) AS maxUpdated
+            FROM reading_progress
+            GROUP BY contentType, itemId
+        ) latest
+          ON rp.contentType = latest.contentType
+         AND rp.itemId = latest.itemId
+         AND rp.updatedAtEpochMs = latest.maxUpdated
+        """
+    )
+    fun observeLatestPerItem(): Flow<List<ReadingProgressEntity>>
+
     @Query("SELECT * FROM reading_progress WHERE contentType = :contentType AND itemId = :itemId ORDER BY updatedAtEpochMs DESC LIMIT 1")
     fun observeLatestForItem(contentType: String, itemId: String): Flow<ReadingProgressEntity?>
 
@@ -140,8 +159,43 @@ interface DownloadDao {
     @Query("SELECT * FROM downloads WHERE status IN (:statuses) ORDER BY updatedAtEpochMs DESC")
     fun observeByStatuses(statuses: List<String>): Flow<List<DownloadEntity>>
 
-    @Query("UPDATE downloads SET status = :status, errorMessage = :errorMessage, updatedAtEpochMs = :updatedAt WHERE downloadId = :downloadId")
-    suspend fun updateStatus(downloadId: String, status: String, errorMessage: String?, updatedAt: Long)
+    @Query(
+        """
+        UPDATE downloads
+        SET status = :newStatus,
+            errorMessage = :errorMessage,
+            updatedAtEpochMs = :updatedAt
+        WHERE downloadId = :downloadId
+          AND status IN (:allowedFromStatuses)
+        """
+    )
+    suspend fun updateStatusIfIn(
+        downloadId: String,
+        newStatus: String,
+        allowedFromStatuses: List<String>,
+        errorMessage: String?,
+        updatedAt: Long
+    ): Int
+
+    @Query(
+        """
+        UPDATE downloads
+        SET status = :queuedStatus,
+            bytesDownloaded = 0,
+            progressPercent = 0,
+            errorMessage = NULL,
+            retryCount = retryCount + 1,
+            updatedAtEpochMs = :updatedAt
+        WHERE downloadId = :downloadId
+          AND status IN (:allowedFromStatuses)
+        """
+    )
+    suspend fun retryDownloadIfIn(
+        downloadId: String,
+        queuedStatus: String,
+        allowedFromStatuses: List<String>,
+        updatedAt: Long
+    ): Int
 
     @Upsert
     suspend fun upsert(entity: DownloadEntity)
