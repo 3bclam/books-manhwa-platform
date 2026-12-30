@@ -158,35 +158,72 @@ object InputValidators {
         return false
     }
 
+    private data class Ipv6Prefix(val prefix: ByteArray, val prefixLength: Int) {
+        fun matches(address: ByteArray): Boolean {
+            if (address.size != 16) return false
+            val fullBytes = prefixLength / 8
+            for (i in 0 until fullBytes) {
+                if (address[i] != prefix[i]) return false
+            }
+            val remainingBits = prefixLength % 8
+            if (remainingBits != 0) {
+                val mask = (0xFF shl (8 - remainingBits)) and 0xFF
+                if ((address[fullBytes].toInt() and mask) != (prefix[fullBytes].toInt() and mask)) {
+                    return false
+                }
+            }
+            return true
+        }
+    }
+
+    private fun ipv6Prefix(cidrLiteral: String, prefixLength: Int): Ipv6Prefix =
+        Ipv6Prefix(requireNotNull(parseIpv6Bytes(cidrLiteral)) { "Invalid IPv6 prefix: $cidrLiteral" }, prefixLength)
+
+    // Authoritative reference: IANA IPv6 Special-Purpose Address Registry (updated 2025-10-09),
+    // https://www.iana.org/assignments/iana-ipv6-special-registry
+    private val ipv6GlobalUnicast by lazy { ipv6Prefix("2000::", 3) }
+    private val ipv6IetfProtocolAssignments by lazy { ipv6Prefix("2001::", 23) }
+    private val ipv6IetfGloballyReachableExceptions by lazy {
+        listOf(
+            ipv6Prefix("2001:1::1", 128),      // Port Control Protocol Anycast (RFC 7723)
+            ipv6Prefix("2001:1::2", 128),      // TURN Anycast (RFC 8155)
+            ipv6Prefix("2001:1::3", 128),      // DNS-SD SRP Anycast (RFC 9665)
+            ipv6Prefix("2001:3::", 32),        // AMT (RFC 7450)
+            ipv6Prefix("2001:4:112::", 48),    // AS112-v6 (RFC 7535)
+            ipv6Prefix("2001:20::", 28),       // ORCHIDv2 (RFC 7343)
+            ipv6Prefix("2001:30::", 28)        // DRIP DETs (RFC 9374)
+        )
+    }
+    private val ipv6BlockedGlobalUnicastPrefixes by lazy {
+        listOf(
+            ipv6Prefix("2001:db8::", 32),      // Documentation (RFC 3849) — Globally Reachable: False
+            ipv6Prefix("2002::", 16),          // 6to4 (RFC 3056) — Globally Reachable: N/A
+            ipv6Prefix("3fff::", 20)           // Documentation (RFC 9637) — Globally Reachable: False
+        )
+    }
+
     /**
-     * Default-deny IPv6 reachability policy per the IANA IPv6 Special-Purpose Address Registry:
-     * only allows Global Unicast (2000::/3) minus non-global/transition/documentation prefixes.
-     * Automatically blocks ::, ::1, ::/96, ::ffff:0:0/96 (all IPv4-mapped forms), NAT64, Discard,
-     * ULA (fc00::/7), Link-Local (fe80::/10), Site-Local (fec0::/10), and Multicast (ff00::/8).
+     * Default-deny IPv6 reachability policy based on the official IANA IPv6 Special-Purpose
+     * Address Registry (updated 2025-10-09):
+     * 1. Requires Global Unicast (2000::/3). Everything outside 2000::/3 is denied by default,
+     *    including ::/128, ::1/128, ::/96, ::ffff:0:0/96 (all IPv4-mapped forms), 64:ff9b::/96
+     *    (intentionally denied despite IANA Globally Reachable=True due to embedded IPv4 SSRF risk),
+     *    64:ff9b:1::/48, 100::/64, 100:0:0:1::/64 (RFC 9780), 5f00::/16 (RFC 9602), fc00::/7,
+     *    fe80::/10, fec0::/10, and ff00::/8.
+     * 2. Within 2000::/3, denies non-globally-reachable special-purpose prefixes:
+     *    2001:db8::/32, 2002::/16, and 3fff::/20 (RFC 9637).
+     * 3. Within 2001::/23 (IETF Protocol Assignments, Globally Reachable: False unless allowed by a
+     *    more-specific allocation), applies default-deny and permits ONLY allocations explicitly
+     *    marked Globally Reachable=True by IANA (2001:1::1/128, 2001:1::2/128, 2001:1::3/128,
+     *    2001:3::/32, 2001:4:112::/48, 2001:20::/28, 2001:30::/28). Teredo (2001::/32),
+     *    Benchmarking (2001:2::/48), deprecated ORCHID (2001:10::/28), and unallocated space
+     *    in 2001::/23 remain denied.
      */
     private fun isGloballyRoutableIpv6(bytes: ByteArray): Boolean {
-        if (bytes.size != 16) return false
-        val b0 = bytes[0].toInt() and 0xFF
-        val b1 = bytes[1].toInt() and 0xFF
-        val b2 = bytes[2].toInt() and 0xFF
-        val b3 = bytes[3].toInt() and 0xFF
-        val b4 = bytes[4].toInt() and 0xFF
-        val b5 = bytes[5].toInt() and 0xFF
-
-        // Must be in Global Unicast 2000::/3.
-        if ((b0 and 0xE0) != 0x20) return false
-        // 2002::/16 — 6to4 transition.
-        if (b0 == 0x20 && b1 == 0x02) return false
-        if (b0 == 0x20 && b1 == 0x01) {
-            // 2001::/32 — Teredo transition.
-            if (b2 == 0x00 && b3 == 0x00) return false
-            // 2001:2::/48 — Benchmarking.
-            if (b2 == 0x00 && b3 == 0x02 && b4 == 0x00 && b5 == 0x00) return false
-            // 2001:10::/28 (ORCHID) and 2001:20::/28 (ORCHIDv2).
-            if (b2 == 0x00 && (b3 and 0xF0) == 0x10) return false
-            if (b2 == 0x00 && (b3 and 0xF0) == 0x20) return false
-            // 2001:db8::/32 — Documentation.
-            if (b2 == 0x0d && b3 == 0xb8) return false
+        if (!ipv6GlobalUnicast.matches(bytes)) return false
+        if (ipv6BlockedGlobalUnicastPrefixes.any { it.matches(bytes) }) return false
+        if (ipv6IetfProtocolAssignments.matches(bytes)) {
+            return ipv6IetfGloballyReachableExceptions.any { it.matches(bytes) }
         }
         return true
     }
