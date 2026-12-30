@@ -64,7 +64,7 @@ fun LibraryScreen(
     var newCollectionName by rememberSaveable { mutableStateOf("") }
     var collectionErrorCode by rememberSaveable { mutableStateOf<String?>(null) }
     var collectionErrorFallback by rememberSaveable { mutableStateOf<String?>(null) }
-    var isSubmitting by rememberSaveable { mutableStateOf(false) }
+    var isSubmitting by remember { mutableStateOf(false) }
     var pendingDeleteId by rememberSaveable { mutableStateOf<String?>(null) }
     val pendingDelete = pendingDeleteId?.let { id -> uiState.collections.firstOrNull { it.collectionId == id } }
     val collectionErrorText = when {

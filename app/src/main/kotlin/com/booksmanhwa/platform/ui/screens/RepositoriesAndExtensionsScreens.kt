@@ -37,6 +37,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -72,7 +73,7 @@ fun RepositoriesScreen(
     var urlInput by rememberSaveable { mutableStateOf("") }
     var formErrorCode by rememberSaveable { mutableStateOf<String?>(null) }
     var formErrorFallback by rememberSaveable { mutableStateOf<String?>(null) }
-    var isSubmitting by rememberSaveable { mutableStateOf(false) }
+    var isSubmitting by remember { mutableStateOf(false) }
     var pendingDeleteRepoId by rememberSaveable { mutableStateOf<String?>(null) }
     val pendingDelete = pendingDeleteRepoId?.let { id -> repositories.firstOrNull { it.repoId == id } }
     val formErrorText = when {
