@@ -6,13 +6,17 @@
 
 ## 1. Purpose & Current Project Status
 
-- **Current Phase:** **Phase 1 — Foundation IMPLEMENTED & BUILT** (local workspace verified; GitHub commit/push still **BLOCKED** pending Git author config and GitHub auth).
-- **Build Status:** **GREEN** (`.\gradlew.bat :core:model:test :core:common:test :database:testDebugUnitTest :app:testDebugUnitTest :app:assembleDebug :app:lintDebug` passed with `0` errors).
-- **Debug APK:** `app/build/outputs/apk/debug/app-debug.apk` (`21,526,006` bytes, gitignored).
+- **Current Phase:** **Phase 1 — Foundation Audit Fixes (Branch `audit/phase-1-fixes` — PR pending review; Phase 2 NOT started)**
+- **Local Build Status:** **GREEN** (`.\gradlew.bat :core:model:test :core:common:test :database:testDebugUnitTest :app:testDebugUnitTest :app:assembleDebug :app:lintDebug` passed with `0` errors).
+- **GitHub Android CI Status:** `.github/workflows/android-ci.yml` added on branch `audit/phase-1-fixes` (runs unit tests, `:app:assembleDebug`, and `:app:lintDebug` on PR/push). Prior green GitHub Actions run (`52766819357`) ran **only** `Docs, Schema & Secrets Hygiene Check`, which does **NOT** compile or test Android code.
+- **Debug APK (local only, gitignored):** `app/build/outputs/apk/debug/app-debug.apk` (`21,526,006` bytes).
 - **Local Workspace Path:** `C:\Users\ahmed\AI-Command-Center\PROJECTS\Books-Manhwa-Platform`
 - **GitHub Repository URL:** `https://github.com/3bclam/books-manhwa-platform`
-- **Repository Visibility:** **PRIVATE**
-- **Git Branch / Latest Commit Hash:** Branch `main` (see `git log -1` / GitHub `main` HEAD commit after upload; local pre-upload commit was `a881453` authored by `3bclam <306449479+3bclam@users.noreply.github.com>`).
+- **Actual Repository Visibility (Verified Live):** **`PUBLIC`** (`isPrivate: false` — changed from `PRIVATE` to `PUBLIC` per an earlier explicit chat request). **Discrepancy / Action Needed:** The Phase 1 audit states the repository is intended to be `PRIVATE`; visibility was **NOT** changed silently during this audit and awaits explicit owner confirmation to switch back to `PRIVATE`.
+- **Remote `main` Commit History (Authoritative):**
+  - `5eabef119a61963ba2786b81de1f7f08fe7fcade` — `chore(init): bootstrap repository with README`
+  - `5b0e842fd2c89d30123c99c128cd1e138929b875` — `feat(init): phase 0 architecture and phase 1 android foundation` (current `main` HEAD)
+- **Local Git Divergence Note:** Pre-upload local commits on `main` (`a881453`, `f45c85a`) differ from remote GitHub `main` (`5eabef1` -> `5b0e842`) because initial upload used the GitHub Git Data API after `git push` hit Windows Schannel CRL revocation failure and missing Git Credential Manager login. Never force push; reconcile cleanly when configuring direct Git credentials.
 
 ---
 
@@ -41,29 +45,39 @@
 - Fixed `compose-bom` alignment (`2025.12.00` for `compileSdk 36`; `2026.11.01` requires `compileSdk 37`), added `kotlin.compiler.execution.strategy=in-process` in `gradle.properties` to prevent Windows Kotlin daemon stalls, fixed deprecated `LibraryBooks` icon to `Icons.AutoMirrored.*`, disabled Play App Bundle language splitting, wired accessible Discover search icon button and Settings clear-history snackbar, added `data_extraction_rules.xml` and monochrome adaptive icon.
 - Aligned `docs/DECISIONS.md` (`ADR-008`–`ADR-010`, `ADR-013`), `docs/DATABASE_SCHEMA.md`, `docs/UI_UX_SPEC.md`, `docs/PROJECT_OVERVIEW.md`, `CHANGELOG.md`, and module READMEs.
 
+### Phase 1 Audit Fixes (`audit/phase-1-fixes`)
+- Added real Android CI workflow `.github/workflows/android-ci.yml` running unit tests across all active modules, `:app:assembleDebug`, and `:app:lintDebug` with artifact uploads.
+- Fixed bug in `InputValidators.isBlockedLiteralHost`: required `:` for IPv6 ULA prefix checks so valid public hostnames starting with `fc`/`fd` (e.g., `fcbooks.example.org`) are not falsely rejected; also blocked IPv4-mapped IPv6 (`::ffff:...`) private literals.
+- Strengthened unit tests from `12` to `25` covering real behavior (`AppViewModelTest` with in-memory fakes and `StandardTestDispatcher`, expanded `EntityMappersTest` including corrupt JSON/unknown enum fallbacks, expanded `CoreCommonTest` IPv4/IPv6/tatweel checks, expanded `ContentIdentityTest` blank-input & hex format checks).
+- Corrected outdated/contradictory status, visibility, commit SHA, and CI claims in `docs/AI_HANDOFF.md`.
+
 ---
 
-## 4. Verification Results (Phase 1)
+## 4. Verification Results (Phase 1 Audit)
 
-- **Unit Tests Executed (`12/12` passed, `0` failures, `0` errors, `0` skipped):**
-  - `com.booksmanhwa.platform.core.model.ContentIdentityTest`: `4/4`
-  - `com.booksmanhwa.platform.core.common.CoreCommonTest`: `5/5`
-  - `com.booksmanhwa.platform.database.mapper.EntityMappersTest`: `1/1`
+- **Local Unit Tests Executed (`25/25` passed, `0` failures, `0` errors, `0` skipped):**
+  - `com.booksmanhwa.platform.core.model.ContentIdentityTest`: `8/8`
+  - `com.booksmanhwa.platform.core.common.CoreCommonTest`: `7/7`
+  - `com.booksmanhwa.platform.database.mapper.EntityMappersTest`: `4/4`
   - `com.booksmanhwa.platform.ui.AppUiStateTest`: `2/2`
-- **APK Assembly:** `:app:assembleDebug` succeeded (`app/build/outputs/apk/debug/app-debug.apk`, `21,526,006` bytes).
-- **Android Lint:** `:app:lintDebug` passed with `0` errors (`20` warnings: `18` dependency newer-version hints + `2` benign minSdk annotations for `localeConfig` and `dataExtractionRules`).
+  - `com.booksmanhwa.platform.ui.AppViewModelTest`: `4/4`
+- **Local APK Assembly:** `:app:assembleDebug` succeeded (`app/build/outputs/apk/debug/app-debug.apk`, `21,526,006` bytes).
+- **Local Android Lint:** `:app:lintDebug` passed with `0` errors (`20` warnings: `18` newer-version hints + `2` minSdk notices for `localeConfig` and `dataExtractionRules`).
 - **Room Schema Export:** `database/schemas/com.booksmanhwa.platform.database.BooksManhwaDatabase/1.json` generated cleanly (`11` tables).
-- **Not Executed:** Android emulator / instrumented UI & Room SQLite migration tests (no emulator AVD verified/booted in Phase 1).
+- **GitHub Actions History:**
+  - `Docs, Schema & Secrets Hygiene Check` (`52766819357` on `main` `5b0e842`): `success` — **docs/JSON/YAML/secrets only, NOT an Android build**.
+  - `Android CI (Build, Unit Tests & Lint)`: added in `.github/workflows/android-ci.yml`; inspect PR checks for live GitHub Actions result.
+- **NOT Executed:** Room SQLite query/DAO/migration tests (no Robolectric/`room-testing`/emulator configured yet), Compose UI RTL instrumented tests, and device launch smoke test.
 
 ---
 
 ## 5. Pending Tasks, Blockers & Open Approvals
 
 ### External Setup Status
-1. Private GitHub repository `https://github.com/3bclam/books-manhwa-platform` created and connected via `3bclam` account.
-2. Local repo `user.name` (`3bclam`) and `user.email` (`306449479+3bclam@users.noreply.github.com`) configured locally inside the project.
+1. GitHub repository `https://github.com/3bclam/books-manhwa-platform` exists and is currently **`PUBLIC`** (`isPrivate: false`). **Awaiting explicit owner confirmation before changing visibility back to `PRIVATE`.**
+2. Local repo `user.name` (`3bclam`) and `user.email` (`306449479+3bclam@users.noreply.github.com`) are configured locally inside the project.
 3. Optional: Configure local Git Credential Manager login + `http.schannelCheckRevoke=false` (if your network blocks Windows Schannel CRL checks) for direct `git pull`/`git push`.
-4. Create initial Phase 2 GitHub Issues if desired once ChatGPT finishes reviewing Phase 1.
+4. Review and merge PR from `audit/phase-1-fixes` into `main` once `Android CI` is green.
 
 ### Open ADRs (`docs/DECISIONS.md`)
 - **`ADR-006`:** PDF engine choice (`readium-adapter-pdfium` 16 KB `.so` spike vs `androidx.pdf` + `PdfRenderer`).

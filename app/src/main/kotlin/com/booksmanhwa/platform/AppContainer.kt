@@ -20,12 +20,14 @@ interface StorageStatsProvider {
     fun readSnapshot(): StorageSnapshot
 }
 
-class AndroidStorageStatsProvider(private val context: Context) : StorageStatsProvider {
+class AndroidStorageStatsProvider(context: Context) : StorageStatsProvider {
+    private val appContext: Context = context.applicationContext
+
     override fun readSnapshot(): StorageSnapshot {
-        val offlineDir = File(context.filesDir, "offline")
+        val offlineDir = File(appContext.filesDir, "offline")
         val appBytes = if (offlineDir.exists()) directorySizeBytes(offlineDir) else 0L
         val availableBytes = runCatching {
-            StatFs(context.filesDir.absolutePath).availableBytes
+            StatFs(appContext.filesDir.absolutePath).availableBytes
         }.getOrDefault(0L)
         return StorageSnapshot(
             appOfflineBytes = appBytes,

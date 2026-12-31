@@ -17,6 +17,7 @@
     <string name="action_delete">حذف</string>
     <string name="action_remove">إزالة</string>
     <string name="action_retry">إعادة المحاولة</string>
+    <string name="action_refresh_storage">تحديث المساحة</string>
     <string name="action_clear_all">مسح الكل</string>
     <string name="action_back">رجوع</string>
     <string name="action_open_extensions">إدارة الإضافات</string>
@@ -163,6 +164,37 @@
     <string name="extensions_security_banner">تعمل الإضافات داخل بيئة معزولة مع قائمة نطاقات مسموحة وتحقق من التوقيع الرقمي. تشغيل ملفات .dex العشوائية محظور تمامًا.</string>
     <string name="extensions_empty_title">لا توجد إضافات مثبتة</string>
     <string name="extensions_empty_msg">بيئة تشغيل الإضافات المعزولة والإضافة النموذجية القانونية مقررتان للمرحلتين ٢–٣.</string>
+    <string name="extension_version_api">الإصدار %1$s · واجهة %2$d</string>
+
+    <!-- Download Statuses & Units -->
+    <string name="download_status_queued">بالانتظار</string>
+    <string name="download_status_downloading">جارٍ التنزيل</string>
+    <string name="download_status_paused">متوقف مؤقتًا</string>
+    <string name="download_status_completed">مكتمل</string>
+    <string name="download_status_failed">فاشل</string>
+    <string name="download_status_cancelled">ملغى</string>
+    <string name="unit_bytes">بايت</string>
+    <string name="unit_kb">ك.ب</string>
+    <string name="unit_mb">م.ب</string>
+    <string name="unit_gb">ج.ب</string>
+    <string name="unit_tb">ت.ب</string>
+
+    <!-- Localized Validation & Repository Errors -->
+    <string name="error_collection_name_too_short">يجب أن يتكون اسم المجموعة من حرفين على الأقل.</string>
+    <string name="error_collection_duplicate">توجد مجموعة بهذا الاسم بالفعل.</string>
+    <string name="error_repo_name_too_short">يجب أن يتكون اسم المستودع من حرفين على الأقل.</string>
+    <string name="error_repo_duplicate">رابط المستودع مسجل بالفعل.</string>
+    <string name="error_repo_has_extensions">يرجى إزالة الإضافات التابعة لهذا المستودع قبل حذفه.</string>
+    <string name="error_url_empty">لا يمكن أن يكون الرابط فارغًا.</string>
+    <string name="error_url_malformed">صيغة الرابط غير صالحة.</string>
+    <string name="error_url_https_required">يجب أن يستخدم رابط المستودع بروتوكول HTTPS.</string>
+    <string name="error_url_userinfo_forbidden">لا يُسمح بتضمين بيانات الدخول داخل الرابط.</string>
+    <string name="error_url_missing_host">الرابط يفتقر إلى اسم مضيف صالح.</string>
+    <string name="error_url_invalid_port">صيغة المضيف أو رقم المنفذ غير صالحة.</string>
+    <string name="error_url_blocked_host">العناوين المحلية والمحجوزة وغير العامة محظورة.</string>
+    <string name="error_not_found">غير موجود: %1$s</string>
+    <string name="error_storage">حدث خطأ في التخزين المحلي لقاعدة البيانات.</string>
+    <string name="error_unknown">حدث خطأ غير متوقع.</string>
 
     <plurals name="collection_item_count">
         <item quantity="zero">لا توجد عناصر</item>
