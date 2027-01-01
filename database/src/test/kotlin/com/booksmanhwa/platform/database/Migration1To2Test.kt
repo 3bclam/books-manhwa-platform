@@ -1,7 +1,8 @@
 package com.booksmanhwa.platform.database
 
-import android.database.sqlite.SQLiteDatabase
-import androidx.sqlite.db.framework.FrameworkSQLiteDatabase
+import androidx.sqlite.db.SupportSQLiteDatabase
+import androidx.sqlite.db.SupportSQLiteOpenHelper
+import androidx.sqlite.db.framework.FrameworkSQLiteOpenHelperFactory
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -16,37 +17,48 @@ class Migration1To2Test {
 
     @Test
     fun migration1To2AddsNullableDownloadMetadataColumnsAndPreservesRows() {
-        val dbFile = RuntimeEnvironment.getApplication().getDatabasePath("migration_test_v1.db")
-        dbFile.parentFile?.mkdirs()
-        if (dbFile.exists()) dbFile.delete()
+        val context = RuntimeEnvironment.getApplication()
+        val dbName = "migration_test_v1.db"
+        context.deleteDatabase(dbName)
 
-        val sqlite = SQLiteDatabase.openOrCreateDatabase(dbFile, null)
+        val helper = FrameworkSQLiteOpenHelperFactory().create(
+            SupportSQLiteOpenHelper.Configuration.builder(context)
+                .name(dbName)
+                .callback(object : SupportSQLiteOpenHelper.Callback(1) {
+                    override fun onCreate(db: SupportSQLiteDatabase) {
+                        db.execSQL(
+                            """
+                            CREATE TABLE IF NOT EXISTS `downloads` (
+                                `downloadId` TEXT NOT NULL,
+                                `contentType` TEXT NOT NULL,
+                                `itemId` TEXT NOT NULL,
+                                `itemTitle` TEXT NOT NULL,
+                                `chapterId` TEXT,
+                                `chapterKey` TEXT NOT NULL,
+                                `chapterTitle` TEXT,
+                                `status` TEXT NOT NULL,
+                                `bytesDownloaded` INTEGER NOT NULL,
+                                `totalBytes` INTEGER NOT NULL,
+                                `progressPercent` INTEGER NOT NULL,
+                                `localRelativePath` TEXT,
+                                `errorMessage` TEXT,
+                                `retryCount` INTEGER NOT NULL,
+                                `workManagerId` TEXT,
+                                `createdAtEpochMs` INTEGER NOT NULL,
+                                `updatedAtEpochMs` INTEGER NOT NULL,
+                                PRIMARY KEY(`downloadId`)
+                            )
+                            """.trimIndent()
+                        )
+                    }
+
+                    override fun onUpgrade(db: SupportSQLiteDatabase, oldVersion: Int, newVersion: Int) = Unit
+                })
+                .build()
+        )
         try {
-            sqlite.execSQL(
-                """
-                CREATE TABLE IF NOT EXISTS `downloads` (
-                    `downloadId` TEXT NOT NULL,
-                    `contentType` TEXT NOT NULL,
-                    `itemId` TEXT NOT NULL,
-                    `itemTitle` TEXT NOT NULL,
-                    `chapterId` TEXT,
-                    `chapterKey` TEXT NOT NULL,
-                    `chapterTitle` TEXT,
-                    `status` TEXT NOT NULL,
-                    `bytesDownloaded` INTEGER NOT NULL,
-                    `totalBytes` INTEGER NOT NULL,
-                    `progressPercent` INTEGER NOT NULL,
-                    `localRelativePath` TEXT,
-                    `errorMessage` TEXT,
-                    `retryCount` INTEGER NOT NULL,
-                    `workManagerId` TEXT,
-                    `createdAtEpochMs` INTEGER NOT NULL,
-                    `updatedAtEpochMs` INTEGER NOT NULL,
-                    PRIMARY KEY(`downloadId`)
-                )
-                """.trimIndent()
-            )
-            sqlite.execSQL(
+            val db = helper.writableDatabase
+            db.execSQL(
                 """
                 INSERT INTO `downloads` (
                     `downloadId`, `contentType`, `itemId`, `itemTitle`, `chapterId`, `chapterKey`,
@@ -62,11 +74,10 @@ class Migration1To2Test {
                 """.trimIndent()
             )
 
-            BooksManhwaDatabase.MIGRATION_1_2.migrate(FrameworkSQLiteDatabase(sqlite))
+            BooksManhwaDatabase.MIGRATION_1_2.migrate(db)
 
-            sqlite.rawQuery(
-                "SELECT downloadId, itemTitle, status, retryCount, sourceUrl, expectedSha256, mimeType, allowedDomainsCsv, suggestedFileName FROM downloads WHERE downloadId = 'dl_legacy_1'",
-                null
+            db.query(
+                "SELECT downloadId, itemTitle, status, retryCount, sourceUrl, expectedSha256, mimeType, allowedDomainsCsv, suggestedFileName FROM downloads WHERE downloadId = 'dl_legacy_1'"
             ).use { c ->
                 assertEquals(true, c.moveToFirst())
                 assertEquals("dl_legacy_1", c.getString(0))
@@ -80,8 +91,8 @@ class Migration1To2Test {
                 assertNull(c.getString(8))
             }
         } finally {
-            sqlite.close()
-            dbFile.delete()
+            helper.close()
+            context.deleteDatabase(dbName)
         }
     }
 }
