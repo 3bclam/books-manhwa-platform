@@ -13,6 +13,22 @@ import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.net.URI
 
+sealed interface StreamingDownloadResult {
+    data class Success(
+        val statusCode: Int,
+        val finalUrl: String,
+        val bytesWritten: Long,
+        val headers: Map<String, List<String>>,
+        val redirectCount: Int
+    ) : StreamingDownloadResult
+
+    data class Failure(
+        val code: NetworkErrorCode,
+        val message: String,
+        val cause: Throwable? = null
+    ) : StreamingDownloadResult
+}
+
 /**
  * Executes HTTPS requests with manual bounded redirects, strict per-hop SSRF
  * and domain-allowlist revalidation, origin-based credential stripping,
@@ -165,6 +181,133 @@ class BoundedRedirectExecutor(
         return@withContext NetworkResult.Failure(
             code = NetworkErrorCode.TOO_MANY_REDIRECTS,
             message = "Exceeded maximum redirect hops (${requestSpec.maxRedirects})"
+        )
+    }
+
+    /**
+     * Streams a large HTTPS response directly into [onChunk] without buffering the entire body in RAM,
+     * applying the exact same manual redirects, per-hop SSRF/domain checks, credential stripping,
+     * and byte-cap enforcement as [execute].
+     */
+    suspend fun executeToSink(
+        requestSpec: NetworkRequest,
+        onChunk: suspend (buffer: ByteArray, length: Int, totalRead: Long, declaredContentLength: Long) -> Unit
+    ): StreamingDownloadResult = withContext(Dispatchers.IO) {
+        var currentUrl = when (val initCheck = parseAndValidateHttpsUrl(requestSpec.url, requestSpec.isDomainAllowed)) {
+            is UrlCheck.Failure -> return@withContext StreamingDownloadResult.Failure(
+                initCheck.result.code, initCheck.result.message, initCheck.result.cause
+            )
+            is UrlCheck.Ok -> initCheck.url
+        }
+        var currentHeaders = requestSpec.headers.toMutableMap()
+        var activeOrigin = NetworkOrigin.of(currentUrl.scheme, currentUrl.host, currentUrl.port)
+        var redirects = 0
+
+        for (hop in 0..requestSpec.maxRedirects) {
+            rateLimiter?.acquire(currentUrl.host)
+            val okReq = buildOkHttpRequest(
+                url = currentUrl,
+                method = "GET",
+                headers = currentHeaders,
+                body = null,
+                contentType = null
+            )
+            val response = try {
+                client.newCall(okReq).execute()
+            } catch (e: BlockedAddressException) {
+                return@withContext StreamingDownloadResult.Failure(
+                    NetworkErrorCode.BLOCKED_ADDRESS, e.message ?: "Blocked address", e
+                )
+            } catch (e: java.net.UnknownHostException) {
+                return@withContext StreamingDownloadResult.Failure(
+                    NetworkErrorCode.DNS_FAILURE, "DNS resolution failed for ${currentUrl.host}", e
+                )
+            } catch (e: IOException) {
+                return@withContext StreamingDownloadResult.Failure(
+                    NetworkErrorCode.IO_FAILURE, e.message ?: "Network I/O failure", e
+                )
+            }
+
+            response.use { resp ->
+                when (resp.code) {
+                    301, 302, 303, 307, 308 -> {
+                        if (redirects >= requestSpec.maxRedirects) {
+                            return@withContext StreamingDownloadResult.Failure(
+                                NetworkErrorCode.TOO_MANY_REDIRECTS,
+                                "Exceeded maximum redirect hops (${requestSpec.maxRedirects})"
+                            )
+                        }
+                        val location = resp.header("Location")
+                            ?: return@withContext StreamingDownloadResult.Failure(
+                                NetworkErrorCode.INVALID_REDIRECT,
+                                "Redirect ${resp.code} missing Location header"
+                            )
+                        val resolvedTarget = currentUrl.resolve(location)
+                            ?: return@withContext StreamingDownloadResult.Failure(
+                                NetworkErrorCode.INVALID_REDIRECT,
+                                "Malformed redirect Location header"
+                            )
+                        val nextUrl = when (val check = parseAndValidateHttpsUrl(resolvedTarget.toString(), requestSpec.isDomainAllowed)) {
+                            is UrlCheck.Failure -> return@withContext StreamingDownloadResult.Failure(
+                                check.result.code, check.result.message, check.result.cause
+                            )
+                            is UrlCheck.Ok -> check.url
+                        }
+                        val nextOrigin = NetworkOrigin.of(nextUrl.scheme, nextUrl.host, nextUrl.port)
+                        if (nextOrigin != activeOrigin) {
+                            currentHeaders = currentHeaders
+                                .filterKeys { it.lowercase() !in sensitiveCredentialHeaders }
+                                .toMutableMap()
+                            activeOrigin = nextOrigin
+                        }
+                        currentUrl = nextUrl
+                        redirects++
+                    }
+
+                    else -> {
+                        val contentLen = resp.body.contentLength()
+                        if (contentLen > requestSpec.maxResponseBytes) {
+                            return@withContext StreamingDownloadResult.Failure(
+                                NetworkErrorCode.RESPONSE_TOO_LARGE,
+                                "Declared Content-Length ($contentLen) exceeds limit (${requestSpec.maxResponseBytes})"
+                            )
+                        }
+                        var total = 0L
+                        val buf = ByteArray(16 * 1024)
+                        try {
+                            resp.body.byteStream().use { input ->
+                                while (true) {
+                                    val read = input.read(buf)
+                                    if (read == -1) break
+                                    total += read
+                                    if (total > requestSpec.maxResponseBytes) {
+                                        return@withContext StreamingDownloadResult.Failure(
+                                            NetworkErrorCode.RESPONSE_TOO_LARGE,
+                                            "Download stream exceeded limit of ${requestSpec.maxResponseBytes} bytes"
+                                        )
+                                    }
+                                    onChunk(buf, read, total, contentLen)
+                                }
+                            }
+                        } catch (e: IOException) {
+                            return@withContext StreamingDownloadResult.Failure(
+                                NetworkErrorCode.IO_FAILURE, e.message ?: "Failed streaming response", e
+                            )
+                        }
+                        return@withContext StreamingDownloadResult.Success(
+                            statusCode = resp.code,
+                            finalUrl = currentUrl.toString(),
+                            bytesWritten = total,
+                            headers = resp.headers.toMultimap(),
+                            redirectCount = redirects
+                        )
+                    }
+                }
+            }
+        }
+        return@withContext StreamingDownloadResult.Failure(
+            NetworkErrorCode.TOO_MANY_REDIRECTS,
+            "Exceeded maximum redirect hops (${requestSpec.maxRedirects})"
         )
     }
 

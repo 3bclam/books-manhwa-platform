@@ -162,6 +162,12 @@ interface DownloadDao {
     @Query("SELECT * FROM downloads ORDER BY updatedAtEpochMs DESC")
     fun observeAll(): Flow<List<DownloadEntity>>
 
+    @Query("SELECT * FROM downloads WHERE downloadId = :downloadId LIMIT 1")
+    suspend fun getById(downloadId: String): DownloadEntity?
+
+    @Query("SELECT * FROM downloads WHERE contentType = :contentType AND itemId = :itemId AND chapterKey = :chapterKey LIMIT 1")
+    suspend fun findByItemAndChapter(contentType: String, itemId: String, chapterKey: String): DownloadEntity?
+
     @Query("SELECT * FROM downloads WHERE status IN (:statuses) ORDER BY updatedAtEpochMs DESC")
     fun observeByStatuses(statuses: List<String>): Flow<List<DownloadEntity>>
 
@@ -182,6 +188,50 @@ interface DownloadDao {
         errorMessage: String?,
         updatedAt: Long
     ): Int
+
+    @Query(
+        """
+        UPDATE downloads
+        SET bytesDownloaded = :bytesDownloaded,
+            totalBytes = :totalBytes,
+            progressPercent = :progressPercent,
+            updatedAtEpochMs = :updatedAt
+        WHERE downloadId = :downloadId
+          AND status = 'DOWNLOADING'
+        """
+    )
+    suspend fun updateProgress(
+        downloadId: String,
+        bytesDownloaded: Long,
+        totalBytes: Long,
+        progressPercent: Int,
+        updatedAt: Long
+    ): Int
+
+    @Query(
+        """
+        UPDATE downloads
+        SET status = :completedStatus,
+            bytesDownloaded = :bytesDownloaded,
+            totalBytes = :totalBytes,
+            progressPercent = 100,
+            localRelativePath = :localRelativePath,
+            errorMessage = NULL,
+            updatedAtEpochMs = :updatedAt
+        WHERE downloadId = :downloadId
+        """
+    )
+    suspend fun markCompleted(
+        downloadId: String,
+        completedStatus: String,
+        bytesDownloaded: Long,
+        totalBytes: Long,
+        localRelativePath: String,
+        updatedAt: Long
+    ): Int
+
+    @Query("UPDATE downloads SET workManagerId = :workManagerId, updatedAtEpochMs = :updatedAt WHERE downloadId = :downloadId")
+    suspend fun updateWorkManagerId(downloadId: String, workManagerId: String, updatedAt: Long): Int
 
     @Query(
         """

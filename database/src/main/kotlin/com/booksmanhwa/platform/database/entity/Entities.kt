@@ -230,7 +230,12 @@ data class DownloadEntity(
     val retryCount: Int,
     val workManagerId: String?,
     val createdAtEpochMs: Long,
-    val updatedAtEpochMs: Long
+    val updatedAtEpochMs: Long,
+    val sourceUrl: String? = null,
+    val expectedSha256: String? = null,
+    val mimeType: String? = null,
+    val allowedDomainsCsv: String? = null,
+    val suggestedFileName: String? = null
 )
 
 @Entity(
