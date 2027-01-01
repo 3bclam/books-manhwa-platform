@@ -54,6 +54,7 @@ jobs:
           ./gradlew \
             :core:model:test \
             :core:common:test \
+            :core:network:test \
             :database:testDebugUnitTest \
             :app:testDebugUnitTest \
             :app:assembleDebug \
@@ -69,6 +70,7 @@ jobs:
           path: |
             core/model/build/test-results/test/
             core/common/build/test-results/test/
+            core/network/build/test-results/test/
             database/build/test-results/testDebugUnitTest/
             app/build/test-results/testDebugUnitTest/
           if-no-files-found: warn
