@@ -60,6 +60,10 @@ jobs:
             :extensions:runtime:test \
             :repository:test \
             :database:testDebugUnitTest \
+            :reader-comics:testDebugUnitTest \
+            :reader-epub:testDebugUnitTest \
+            :downloads:compileDebugKotlin \
+            :reader-pdf:compileDebugKotlin \
             :app:testDebugUnitTest \
             :app:assembleDebug \
             :app:lintDebug \
@@ -80,6 +84,8 @@ jobs:
             extensions/runtime/build/test-results/test/
             repository/build/test-results/test/
             database/build/test-results/testDebugUnitTest/
+            reader-comics/build/test-results/testDebugUnitTest/
+            reader-epub/build/test-results/testDebugUnitTest/
             app/build/test-results/testDebugUnitTest/
           if-no-files-found: warn
 

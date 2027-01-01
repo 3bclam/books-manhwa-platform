@@ -4,6 +4,8 @@ import android.content.Context
 import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 import com.booksmanhwa.platform.database.dao.BookDao
 import com.booksmanhwa.platform.database.dao.BookmarkDao
 import com.booksmanhwa.platform.database.dao.ChapterDao
@@ -40,7 +42,7 @@ import com.booksmanhwa.platform.database.entity.SeriesEntity
         CollectionItemCrossRef::class,
         SearchHistoryEntity::class
     ],
-    version = 1,
+    version = 2,
     exportSchema = true
 )
 abstract class BooksManhwaDatabase : RoomDatabase() {
@@ -58,12 +60,26 @@ abstract class BooksManhwaDatabase : RoomDatabase() {
     companion object {
         private const val DB_NAME = "books_manhwa_platform.db"
 
+        /**
+         * Non-destructive migration adding download retry metadata columns so real WorkManager
+         * downloads survive process death and retries while preserving all v1 rows intact.
+         */
+        val MIGRATION_1_2: Migration = object : Migration(1, 2) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `downloads` ADD COLUMN `sourceUrl` TEXT")
+                db.execSQL("ALTER TABLE `downloads` ADD COLUMN `expectedSha256` TEXT")
+                db.execSQL("ALTER TABLE `downloads` ADD COLUMN `mimeType` TEXT")
+                db.execSQL("ALTER TABLE `downloads` ADD COLUMN `allowedDomainsCsv` TEXT")
+                db.execSQL("ALTER TABLE `downloads` ADD COLUMN `suggestedFileName` TEXT")
+            }
+        }
+
         fun create(context: Context): BooksManhwaDatabase {
             return Room.databaseBuilder(
                 context.applicationContext,
                 BooksManhwaDatabase::class.java,
                 DB_NAME
-            ).build()
+            ).addMigrations(MIGRATION_1_2).build()
         }
     }
 }
