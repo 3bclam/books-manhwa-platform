@@ -22,11 +22,13 @@ dependencyResolutionManagement {
 
 rootProject.name = "BooksManhwaPlatform"
 
-// Phase 1 active modules. Subsequent phase modules remain as architecture charters
-// until their respective phase starts (Phases 2–6).
 include(":app")
 include(":core:model")
 include(":core:common")
 include(":core:network")
+include(":core:security")
 include(":core:designsystem")
 include(":database")
+include(":extensions:api")
+include(":extensions:runtime")
+include(":repository")

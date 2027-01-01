@@ -131,7 +131,7 @@
         "maxAppVersionCode": { "type": "integer", "minimum": 1 },
         "runtimeType": {
           "type": "string",
-          "enum": ["QUICKJS_SANDBOX", "DECLARATIVE_PIPELINE"]
+          "enum": ["DECLARATIVE_PIPELINE", "QUICKJS_SANDBOX"]
         },
         "contentKinds": {
           "type": "array",
@@ -172,8 +172,7 @@
                 "enum": [
                   "NETWORK_HTTPS",
                   "HTML_PARSE_HOST",
-                  "EXTENSION_KV_STORE",
-                  "AUTH_USER_COOKIE"
+                  "EXTENSION_KV_STORE"
                 ]
               }
             }
