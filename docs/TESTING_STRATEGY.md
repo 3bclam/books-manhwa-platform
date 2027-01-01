@@ -35,12 +35,12 @@ This document establishes the testing pyramid, **actual current verification sta
 1. **`Docs, Schema & Secrets Hygiene Check` (`.github/workflows/docs-and-schema-check.yml`):**
    - Validates required docs exist, Draft 2020-12 JSON Schemas, `.github` YAML syntax, and scans for committed private keys/keystores.
    - **Does NOT compile or test Android code.**
-   - Latest runs: `main` (`5b0e842`) run `52766819357` (`success`); PR `#1` (`0278d60`) run `52771607845` (`pass`, `14s`).
+   - Latest runs: `main` (`c13884f`) run `52868090269` (`success`); PR `#2` (`e287e79`) run `53207937880` (`pass`, `14s`); earlier PR `#1` (`0278d60`) run `52771607845` (`pass`, `14s`).
 2. **`Android CI (Build, Unit Tests & Lint)` (`.github/workflows/android-ci.yml`, added in PR `#1`):**
    - Uses `ubuntu-latest`, Temurin JDK `17`, preinstalled `sdkmanager` (`platforms;android-36`, `build-tools;36.0.0`), and Gradle `9.5.0` wrapper.
    - Runs `:core:model:test`, `:core:common:test`, `:database:testDebugUnitTest`, `:app:testDebugUnitTest`, `:app:assembleDebug`, and `:app:lintDebug`, uploading test & lint report artifacts.
-   - Latest run: PR `#1` (`0278d60`) run `52771607630` (**`pass`, `4m 49s`**).
-   - **PR `#2` CI Note:** Stacked PR `#2` (`docs/phase-1-review-and-phase-2-plan` → `audit/phase-1-fixes`) has **no GitHub Actions CI run yet** because both workflows only trigger `pull_request` events targeting `main`. Retarget PR `#2` to `main` after PR `#1` merges and verify Docs CI passes before merging PR `#2`.
+   - Latest runs: `main` (`c13884f`) run `52868090166` (`success`); PR `#2` (`e287e79`) run `53207937998` (**`pass`, `3m 27s`**); earlier PR `#1` (`0278d60`) run `52771607630` (`pass`, `4m 49s`).
+   - **PR `#2` CI Note:** PR `#2` targets `main` directly and passed both `Docs, Schema & Secrets Hygiene Check` (`53207937880`) and `Android CI` (`53207937998`) on `e287e79`; CI re-runs on the post-merge status-sync commit prior to merge.
 
 ### 3.3 Planned Phase 2+ Test Fixtures & Quality Gates
 

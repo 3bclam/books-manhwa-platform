@@ -8,11 +8,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
-### Current Status Snapshot (2026-12-30)
+### Current Status Snapshot (2027-01-02)
 
-- **Active Phase:** Phase 1 — Foundation complete; PR `#1` (`audit/phase-1-fixes`) open and passing Android CI + Docs CI; awaiting Project Owner merge approval.
+- **Active Phase:** Phase 1 — Foundation complete and merged into `main` (PR `#1`, commit `bdb955e` → merge `c13884f`, passing Android CI + Docs CI on `main`); PR `#2` docs alignment finalized for merge.
 - **Phase 2:** Planning only (`docs/PHASE_2_IMPLEMENTATION_PLAN.md`); **not implemented** until owner and ChatGPT approve the plan.
-- **GitHub Repository:** `https://github.com/3bclam/books-manhwa-platform` — currently **`PUBLIC`** (`isPrivate: false`; awaiting explicit owner confirmation before changing back to `PRIVATE`).
+- **GitHub Repository:** `https://github.com/3bclam/books-manhwa-platform` — **`PUBLIC`** (`isPrivate: false`, explicitly confirmed by Project Owner on 2027-01-01).
 - **Not Yet Implemented:** Online search execution, WorkManager download scheduling/cancellation, repository manifest fetching/Ed25519 verification, extension install/execution, reader engines, Room SQLite DAO/migration tests, and emulator/device smoke tests.
 
 ### Added / Changed — Phase 1 Independent Review Alignment (Branch `docs/phase-1-review-and-phase-2-plan`) — 2026-12-30
@@ -42,7 +42,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Pending / Open Decisions
 
-- Project Owner merge approval for PR `#1` (`audit/phase-1-fixes`) and stacked docs PR (`docs/phase-1-review-and-phase-2-plan`).
-- Explicit owner confirmation on repository visibility (`PUBLIC` vs. returning to `PRIVATE`).
+- PR `#1` (`audit/phase-1-fixes`) merged into `main` (`c13884f`, 2026-12-31). PR `#2` (`docs/phase-1-review-and-phase-2-plan`) updated for post-merge accuracy and CI verified green prior to merge (`2027-01-02`).
+- Repository visibility (`GOV-01`): confirmed **`PUBLIC`** by Project Owner (`2027-01-01`).
 - Owner + ChatGPT approval of [Phase 2 Technical Implementation Plan](docs/PHASE_2_IMPLEMENTATION_PLAN.md) before writing Phase 2 code.
 - Open ADRs: `ADR-003`, `ADR-004`, `ADR-006`, `ADR-009`, `ADR-010`, `ADR-011`, `ADR-012` (see `docs/DECISIONS.md` and `docs/PHASE_2_IMPLEMENTATION_PLAN.md`).

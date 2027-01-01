@@ -49,7 +49,7 @@ Audited areas:
 
 ### 3.3 Repository Governance & Discrepancies
 
-- **Visibility Discrepancy (`GOV-01`, Open):** Live repository visibility on GitHub is currently **`PUBLIC`** (`isPrivate: false`), switched earlier per an explicit chat request (`"خلى المستودع عام"`). The subsequent audit states the repository is intended to remain **`PRIVATE`**. No silent change was performed; awaiting explicit Project Owner confirmation before running `gh repo edit --visibility private --accept-visibility-change-consequences`.
+- **Repository Visibility (`GOV-01`, Resolved 2027-01-01):** Project Owner explicitly confirmed keeping `3bclam/books-manhwa-platform` **`PUBLIC`** (`isPrivate: false`).
 - **Git History Divergence (`GOV-02`, Open):** Local pre-upload `main` commits (`a881453`, `f45c85a`) differ from remote GitHub `main` (`5eabef1`, `5b0e842`) because the initial upload used the GitHub Git Data API after Windows Schannel CRL revocation failure and absent Git Credential Manager login. **Never force push.** Reconcile cleanly when configuring local Git credentials.
 - **Documentation Alignment (`GOV-03`, Resolved in Docs Branch):** `README.md`, `CHANGELOG.md`, and `docs/TESTING_STRATEGY.md` previously lagged at Phase 0 descriptions; now aligned with `docs/AI_HANDOFF.md`.
 
@@ -95,6 +95,6 @@ See Section 3.2 (`LIM-01` through `LIM-06`) and Section 3.3 (`GOV-01`, `GOV-02`)
 - [x] Behavioral unit tests passing (`25/25`).
 - [x] `README.md`, `AI_HANDOFF.md`, `CHANGELOG.md`, and `TESTING_STRATEGY.md` aligned.
 - [x] Phase 1 Audit Report and Phase 2 Implementation Plan committed on a review branch.
-- [ ] **Owner Action:** Confirm repository visibility (`PUBLIC` vs. returning to `PRIVATE`).
-- [ ] **Owner Action:** Approve and merge PR `#1` (`audit/phase-1-fixes`) and the stacked docs PR.
+- [x] **Owner Action:** Repository visibility confirmed as **`PUBLIC`** (`2027-01-01`).
+- [x] **Owner Action:** PR `#1` (`audit/phase-1-fixes`) merged into `main` (`c13884f`, 2026-12-31); PR `#2` updated and CI-verified for owner-approved merge (`2027-01-02`).
 - [ ] **Owner + ChatGPT Action:** Approve [PHASE_2_IMPLEMENTATION_PLAN.md](../PHASE_2_IMPLEMENTATION_PLAN.md) and resolve blocking ADRs before starting Phase 2.

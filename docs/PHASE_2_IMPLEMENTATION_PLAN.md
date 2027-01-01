@@ -2,7 +2,7 @@
 
 > **Status:** **PLAN ONLY — REVISED PER PR `#2` REVIEW — NOT APPROVED / NOT IMPLEMENTED**  
 > **Gate:** Zero Phase 2 source code may be written until the **Project Owner** and **ChatGPT** approve this plan and resolve the blocking decisions in Section 8.  
-> **Pre-requisites:** PR `#1` (`audit/phase-1-fixes`) reviewed and merged by the owner into `main`; PR `#2` retargeted to `main` after PR `#1` merges with Docs CI observed green.
+> **Pre-requisites:** PR `#1` (`audit/phase-1-fixes`) merged into `main` (`c13884f`, 2026-12-31); PR `#2` targets `main` with CI verified green before merge (`2027-01-02`).
 
 ---
 
@@ -195,8 +195,8 @@ Strict boundary invariants:
 ## 3. Interfaces & Stacked PR Sequencing
 
 ### Current PR Sequencing Note (PR `#1` & PR `#2`)
-- **PR `#1` (`audit/phase-1-fixes` → `main`):** `OPEN`, CI green (`Android CI` `52771607630` + `Docs CI` `52771607845`). **Do NOT merge automatically.**
-- **PR `#2` (`docs/phase-1-review-and-phase-2-plan` → `audit/phase-1-fixes`):** Stacked docs PR — **has NO GitHub Actions CI verification yet** because both workflows only trigger `pull_request` events targeting `main`. **Do NOT claim PR `#2` CI passed.** After the owner merges PR `#1` into `main`, retarget PR `#2` to `main` and confirm `Docs, Schema & Secrets Hygiene Check` actually runs and passes before merging PR `#2`.
+- **PR `#1` (`audit/phase-1-fixes` → `main`):** **`MERGED`** into `main` as `c13884f` (2026-12-31); `main` CI green (`Android CI` `52868090166` + `Docs CI` `52868090269`).
+- **PR `#2` (`docs/phase-1-review-and-phase-2-plan` → `main`):** Targets `main` directly. Both CI checks passed on `e287e79` (`Docs CI` `53207937880`, `Android CI` `53207937998`); updated for post-merge accuracy and approved to merge into `main` once re-run CI passes.
 
 ### Proposed Phase 2 PR Slicing (After Approval Only)
 1. **`PR-2A` (`feat/core-network`):** `:core:network` (`IpAddressPolicy` full IANA/RFC 6890 + transition blocking, `SsrfSafeDns`, `SafeHttpClientFactory`, `BoundedRedirectExecutor` with origin-based credential stripping, rate limiter) + full test suite.
@@ -271,7 +271,7 @@ Install/Update Extension
 
 | ID | Question / Options | Blocking For |
 | :--- | :--- | :--- |
-| **`GOV-01`** | Keep `3bclam/books-manhwa-platform` **`PUBLIC`** or confirm switch back to **`PRIVATE`**? | Governance / Security |
+| **`GOV-01`** | *(Resolved 2027-01-01)* Project Owner confirmed `3bclam/books-manhwa-platform` stays **`PUBLIC`**. | Resolved |
 | **`ADR-003`** | Formalize `DECLARATIVE_PIPELINE` default + optional QuickJS criteria (heap/PSS thresholds) + `Chicory`/`Endive` Wasm contingency. | `PR-2E` / `PR-2E-spike` |
 | **`ADR-004`** | Finalize Ed25519 + RFC 8785 JCS + Tink trust chain & TOFU key rotation policy. | `PR-2B`, `PR-2D` |
 | **`OFF-KEY`** | Official repository hosting URL & offline Ed25519 signing-key custody process. | `PR-2D`, `PR-2F` |

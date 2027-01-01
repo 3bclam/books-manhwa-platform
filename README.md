@@ -1,9 +1,9 @@
 # Books & Manhwa Platform
 
-> **Project Phase:** **Phase 1 — Foundation Complete (PR `#1` open; awaiting owner merge approval)**  
+> **Project Phase:** **Phase 1 — Foundation Complete & Merged (PR `#1` merged into `main` as `c13884f`)**  
 > **Phase 2 Status:** **Planned only — NOT implemented** (awaits owner + ChatGPT sign-off on [Phase 2 Technical Implementation Plan](docs/PHASE_2_IMPLEMENTATION_PLAN.md))  
 > **Target Platform:** Android (`minSdk = 24`, `compileSdk = 36`, `targetSdk = 36`)  
-> **Repository Visibility (Verified Live):** `PUBLIC` (`isPrivate: false`) — *discrepancy noted; awaiting explicit owner confirmation before changing back to `PRIVATE`*
+> **Repository Visibility (Verified Live):** `PUBLIC` (`isPrivate: false`) — *explicitly confirmed by Project Owner on 2027-01-01*
 
 A modular, offline-capable Android reading platform for **online books, EPUB, PDF, manga, and manhwa**, designed around a **capability-sandboxed, cryptographically verified extension ecosystem**.
 
@@ -13,12 +13,12 @@ A modular, offline-capable Android reading platform for **online books, EPUB, PD
 
 ### Implemented in Phase 1 (`:core:model`, `:core:common`, `:core:designsystem`, `:database`, `:app`)
 - Gradle Kotlin DSL + Gradle `9.5.0` Wrapper (`AGP 9.1.1`, built-in Kotlin `2.4.20`, `KSP 2.3.6`).
-- Pure Kotlin domain models, `ContentIdentity`, `ArabicNormalizer`, and literal URL/filename validators (`InputValidators` with `fc*`/`fd*` DNS fix in PR `#1`).
+- Pure Kotlin domain models, `ContentIdentity`, `ArabicNormalizer`, and literal URL/filename validators (`InputValidators` with `fc*`/`fd*` DNS fix and IPv6 global-reachability hardening merged in PR `#1`).
 - Editorial Material 3 theme (`Warm Light`, `Obsidian Dark`, `AMOLED Black`, Android 12+ dynamic color).
 - Room `2.8.5` schema v1 (`11` normalized tables exported to `database/schemas/.../1.json`) and DataStore `1.2.1` preferences.
 - Adaptive `NavigationBar` / `NavigationRail` shell with **5 destinations** (`Home`, `Discover`, `Library`, `Downloads`, `Settings`) plus `Repositories` and `Extensions` sub-screens.
 - Bilingual **Arabic (`ar` RTL)** and **English (`en` LTR)** resources (including all 6 Arabic plural categories) with reactive in-app switching.
-- Real Android CI workflow (`.github/workflows/android-ci.yml` on PR `#1`) running unit tests (`25/25` passing), `:app:assembleDebug`, and `:app:lintDebug` (`0` errors).
+- Real Android CI workflow (`.github/workflows/android-ci.yml`, merged via PR `#1`) running unit tests, `:app:assembleDebug`, and `:app:lintDebug` (`0` errors).
 
 ### Planned / Not Yet Implemented (Phases 2–7)
 - **Not functional yet — do not assume implemented:**
@@ -84,7 +84,7 @@ Books-Manhwa-Platform/
 │   ├── pull_request_template.md
 │   └── workflows/
 │       ├── docs-and-schema-check.yml   # Docs, JSON schemas, YAML & secret scan
-│       └── android-ci.yml              # Unit tests, assembleDebug & lintDebug (PR #1)
+│       └── android-ci.yml              # Unit tests, assembleDebug & lintDebug
 ├── docs/
 │   ├── PROJECT_OVERVIEW.md
 │   ├── PROJECT_ARCHITECTURE.md
@@ -140,4 +140,4 @@ Books-Manhwa-Platform/
 
 ## License
 
-Provisional **Apache License 2.0** (see [LICENSE](LICENSE)) pending final owner sign-off (`ADR-011`). Repository visibility is currently **`PUBLIC`** (`isPrivate: false`); awaiting explicit owner confirmation regarding switching back to **`PRIVATE`**.
+Provisional **Apache License 2.0** (see [LICENSE](LICENSE)) pending final owner sign-off (`ADR-011`). Repository visibility is **`PUBLIC`** (`isPrivate: false`), explicitly confirmed by the Project Owner on 2027-01-01.
