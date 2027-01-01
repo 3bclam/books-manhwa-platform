@@ -3,7 +3,7 @@ agp = "9.1.1"
 kotlin = "2.4.20"
 ksp = "2.3.6"
 
-compileSdk = "36"
+compileSdk = "37"
 minSdk = "24"
 targetSdk = "36"
 
