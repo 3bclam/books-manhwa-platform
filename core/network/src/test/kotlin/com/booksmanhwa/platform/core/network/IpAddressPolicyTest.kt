@@ -64,7 +64,7 @@ class IpAddressPolicyTest {
             "100::1", "100:0:0:1::1", "5f00::1",
             "2001::1", "2001:2::1", "2001:10::1", "2001:db8::1", "2001:1ff::1",
             "2002:7f00:1::1", "2002:0808:0808::1",
-            "3fff::1", "3fff:ffff::1",
+            "3fff::1", "3fff:0fff:ffff:ffff:ffff:ffff:ffff:ffff",
             "fc00::1", "fd12:3456::1",
             "fe80::1", "fe80::1%eth0", "fec0::1", "ff02::1",
             "4000::1"
@@ -92,7 +92,7 @@ class IpAddressPolicyTest {
             "2001:1::1", "2001:1::2", "2001:1::3",
             "2001:3::1", "2001:4:112::1",
             "2001:20::1", "2001:30::1",
-            "3ffe::1"
+            "3ffe::1", "3fff:1000::1"
         )
         for (ip in allowed) {
             assertFalse("Expected IPv6 literal allowed: $ip", IanaIpAddressPolicy.isBlockedLiteralHost("[$ip]"))
