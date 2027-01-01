@@ -46,7 +46,7 @@ class BoundedRedirectExecutor(
         var activeOrigin = NetworkOrigin.of(currentUrl.scheme, currentUrl.host, currentUrl.port)
         var redirects = 0
 
-        while (true) {
+        for (hop in 0..requestSpec.maxRedirects) {
             rateLimiter?.acquire(currentUrl.host)
 
             val okReq = buildOkHttpRequest(
@@ -162,6 +162,10 @@ class BoundedRedirectExecutor(
                 }
             }
         }
+        return@withContext NetworkResult.Failure(
+            code = NetworkErrorCode.TOO_MANY_REDIRECTS,
+            message = "Exceeded maximum redirect hops (${requestSpec.maxRedirects})"
+        )
     }
 
     private sealed interface UrlCheck {
@@ -240,7 +244,7 @@ class BoundedRedirectExecutor(
         val buf = ByteArray(8192)
         var total = 0L
         stream.use { input ->
-            while (true) {
+            for (hop in 0..requestSpec.maxRedirects) {
                 val read = input.read(buf)
                 if (read == -1) break
                 total += read
