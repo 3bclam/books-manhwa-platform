@@ -55,6 +55,10 @@ jobs:
             :core:model:test \
             :core:common:test \
             :core:network:test \
+            :core:security:test \
+            :extensions:api:test \
+            :extensions:runtime:test \
+            :repository:test \
             :database:testDebugUnitTest \
             :app:testDebugUnitTest \
             :app:assembleDebug \
@@ -71,6 +75,10 @@ jobs:
             core/model/build/test-results/test/
             core/common/build/test-results/test/
             core/network/build/test-results/test/
+            core/security/build/test-results/test/
+            extensions/api/build/test-results/test/
+            extensions/runtime/build/test-results/test/
+            repository/build/test-results/test/
             database/build/test-results/testDebugUnitTest/
             app/build/test-results/testDebugUnitTest/
           if-no-files-found: warn
@@ -84,3 +92,10 @@ jobs:
             app/build/reports/lint-results-debug.html
             app/build/reports/lint-results-debug.xml
           if-no-files-found: warn
+
+      - name: Upload debug APK
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: app-debug-apk
+          path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
