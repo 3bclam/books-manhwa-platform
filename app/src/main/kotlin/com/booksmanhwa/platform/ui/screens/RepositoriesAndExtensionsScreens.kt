@@ -15,9 +15,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.DeleteOutline
-import androidx.compose.material.icons.rounded.Extension
 import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material.icons.rounded.Source
+import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -44,6 +44,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.LayoutDirection
@@ -54,8 +55,10 @@ import com.booksmanhwa.platform.core.designsystem.components.StatusPill
 import com.booksmanhwa.platform.core.model.AppError
 import com.booksmanhwa.platform.core.model.AppErrorCode
 import com.booksmanhwa.platform.core.model.ExtensionRecord
+import com.booksmanhwa.platform.core.model.RepositoryHealth
 import com.booksmanhwa.platform.core.model.RepositoryRecord
 import com.booksmanhwa.platform.core.model.RepositoryTier
+import com.booksmanhwa.platform.ui.PendingTrustPrompt
 import com.booksmanhwa.platform.ui.asLocalizedString
 import com.booksmanhwa.platform.ui.fallbackText
 
@@ -63,8 +66,13 @@ import com.booksmanhwa.platform.ui.fallbackText
 @Composable
 fun RepositoriesScreen(
     repositories: List<RepositoryRecord>,
+    pendingTrustPrompt: PendingTrustPrompt?,
+    syncingRepoId: String?,
     onBack: () -> Unit,
     onAddRepository: (name: String, url: String, onError: (AppError) -> Unit, onSuccess: () -> Unit) -> Unit,
+    onSyncRepository: (RepositoryRecord) -> Unit,
+    onConfirmTrust: () -> Unit,
+    onDismissTrust: () -> Unit,
     onToggleEnabled: (String, Boolean) -> Unit,
     onRemoveRepository: (String) -> Unit
 ) {
@@ -200,19 +208,47 @@ fun RepositoriesScreen(
                                 )
                             }
                             Text(
-                                text = stringResource(R.string.repos_health_unknown),
+                                text = stringResource(repo.health.labelRes()),
                                 style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                color = if (repo.health == RepositoryHealth.SIGNATURE_MISMATCH) {
+                                    MaterialTheme.colorScheme.error
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                }
                             )
+                            repo.lastError?.let {
+                                Text(
+                                    text = it,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.error
+                                )
+                            }
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.SpaceBetween
                             ) {
-                                Switch(
-                                    checked = repo.isEnabled,
-                                    onCheckedChange = { onToggleEnabled(repo.repoId, it) }
-                                )
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Switch(
+                                        checked = repo.isEnabled,
+                                        onCheckedChange = { onToggleEnabled(repo.repoId, it) }
+                                    )
+                                    TextButton(
+                                        enabled = syncingRepoId == null,
+                                        onClick = { onSyncRepository(repo) }
+                                    ) {
+                                        Icon(Icons.Rounded.Sync, contentDescription = null)
+                                        Text(
+                                            text = " " + stringResource(
+                                                if (syncingRepoId == repo.repoId) R.string.repos_syncing
+                                                else R.string.repos_verify_sync
+                                            )
+                                        )
+                                    }
+                                }
                                 IconButton(onClick = { pendingDeleteRepoId = repo.repoId }) {
                                     Icon(
                                         Icons.Rounded.DeleteOutline,
@@ -303,6 +339,36 @@ fun RepositoriesScreen(
         )
     }
 
+    pendingTrustPrompt?.let { prompt ->
+        AlertDialog(
+            onDismissRequest = onDismissTrust,
+            title = { Text(stringResource(R.string.repos_tofu_title)) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(stringResource(R.string.repos_tofu_msg, prompt.manifestName, prompt.publisherName, prompt.extensionCount))
+                    Text(
+                        text = "Key ID: ${prompt.signingKeyId}",
+                        style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace)
+                    )
+                    Text(
+                        text = prompt.fingerprintSha256,
+                        style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace)
+                    )
+                }
+            },
+            confirmButton = {
+                Button(onClick = onConfirmTrust) {
+                    Text(stringResource(R.string.repos_tofu_trust))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = onDismissTrust) {
+                    Text(stringResource(R.string.action_cancel))
+                }
+            }
+        )
+    }
+
     pendingDelete?.let { repo ->
         AlertDialog(
             onDismissRequest = { pendingDeleteRepoId = null },
@@ -327,10 +393,21 @@ fun RepositoriesScreen(
     }
 }
 
+private fun RepositoryHealth.labelRes(): Int = when (this) {
+    RepositoryHealth.UNKNOWN -> R.string.repos_health_unknown
+    RepositoryHealth.HEALTHY -> R.string.repos_health_healthy
+    RepositoryHealth.DEGRADED -> R.string.repos_health_degraded
+    RepositoryHealth.UNREACHABLE -> R.string.repos_health_unreachable
+    RepositoryHealth.SIGNATURE_MISMATCH -> R.string.repos_health_mismatch
+    RepositoryHealth.INCOMPATIBLE -> R.string.repos_health_incompatible
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ExtensionsScreen(
     extensions: List<ExtensionRecord>,
+    builtInGutendexEnabled: Boolean,
+    onToggleBuiltInGutendex: (Boolean) -> Unit,
     onBack: () -> Unit,
     onToggleEnabled: (String, Boolean) -> Unit,
     onOpenRepositories: () -> Unit
@@ -381,12 +458,45 @@ fun ExtensionsScreen(
                 }
             }
 
+            item {
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = MaterialTheme.shapes.medium,
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                ) {
+                    Row(
+                        modifier = Modifier.padding(16.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(text = "Project Gutenberg (Gutendex)", style = MaterialTheme.typography.titleMedium)
+                                StatusPill(label = stringResource(R.string.extension_builtin_badge))
+                            }
+                            Text(
+                                text = stringResource(R.string.extension_gutendex_desc),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Switch(
+                            checked = builtInGutendexEnabled,
+                            onCheckedChange = onToggleBuiltInGutendex
+                        )
+                    }
+                }
+            }
+
             if (extensions.isEmpty()) {
                 item {
                     EmptyStateCard(
                         icon = Icons.Rounded.Extension,
-                        title = stringResource(R.string.extensions_empty_title),
-                        message = stringResource(R.string.extensions_empty_msg),
+                        title = stringResource(R.string.extensions_empty_external_title),
+                        message = stringResource(R.string.extensions_empty_external_msg),
                         actionLabel = stringResource(R.string.action_open_repositories),
                         onActionClick = onOpenRepositories
                     )

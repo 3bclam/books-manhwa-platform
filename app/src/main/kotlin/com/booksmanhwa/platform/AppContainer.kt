@@ -4,11 +4,21 @@ import android.content.Context
 import android.os.StatFs
 import com.booksmanhwa.platform.core.common.DefaultDispatcherProvider
 import com.booksmanhwa.platform.core.common.DispatcherProvider
+import com.booksmanhwa.platform.core.network.BoundedRedirectExecutor
+import com.booksmanhwa.platform.core.network.IanaIpAddressPolicy
+import com.booksmanhwa.platform.core.network.SafeHttpClientFactory
 import com.booksmanhwa.platform.database.BooksManhwaDatabase
 import com.booksmanhwa.platform.database.preferences.DataStoreSettingsRepository
 import com.booksmanhwa.platform.database.preferences.SettingsRepository
 import com.booksmanhwa.platform.database.repository.LibraryRepository
 import com.booksmanhwa.platform.database.repository.RoomLibraryRepository
+import com.booksmanhwa.platform.downloads.DownloadScheduler
+import com.booksmanhwa.platform.downloads.WorkManagerDownloadScheduler
+import com.booksmanhwa.platform.extensions.runtime.BuiltInCatalog
+import com.booksmanhwa.platform.extensions.runtime.DeclarativePipelineRuntime
+import com.booksmanhwa.platform.extensions.runtime.HostCapabilityBroker
+import com.booksmanhwa.platform.repository.RepositorySyncService
+import okhttp3.OkHttpClient
 import java.io.File
 
 data class StorageSnapshot(
@@ -46,7 +56,8 @@ class AndroidStorageStatsProvider(context: Context) : StorageStatsProvider {
 
 /**
  * Manual constructor-injected dependency container (ADR-009 safe reversible default).
- * Easily replaceable with Hilt or Koin once the owner finalizes DI selection.
+ * Wires Room, DataStore, SSRF-safe OkHttp, RepositorySyncService, built-in Gutendex
+ * declarative open-access source, and real WorkManager downloads.
  */
 class AppContainer(context: Context) {
     private val appContext = context.applicationContext
@@ -56,4 +67,28 @@ class AppContainer(context: Context) {
     val libraryRepository: LibraryRepository = RoomLibraryRepository(database)
     val settingsRepository: SettingsRepository = DataStoreSettingsRepository(appContext)
     val storageStatsProvider: StorageStatsProvider = AndroidStorageStatsProvider(appContext)
+
+    val safeOkHttpClient: OkHttpClient = SafeHttpClientFactory.createUntrustedClient(
+        addressPolicy = IanaIpAddressPolicy
+    )
+    val httpExecutor: BoundedRedirectExecutor = BoundedRedirectExecutor(
+        client = safeOkHttpClient,
+        addressPolicy = IanaIpAddressPolicy
+    )
+    val repositorySyncService: RepositorySyncService = RepositorySyncService(
+        httpExecutor = httpExecutor,
+        currentAppVersionCode = BuildConfig.VERSION_CODE
+    )
+    val gutendexRuntime: DeclarativePipelineRuntime = DeclarativePipelineRuntime(
+        descriptor = BuiltInCatalog.gutendexDescriptor,
+        spec = BuiltInCatalog.gutendexSpec,
+        host = HostCapabilityBroker(
+            descriptor = BuiltInCatalog.gutendexDescriptor,
+            httpExecutor = httpExecutor
+        )
+    )
+    val downloadScheduler: DownloadScheduler = WorkManagerDownloadScheduler(
+        context = appContext,
+        database = database
+    )
 }
