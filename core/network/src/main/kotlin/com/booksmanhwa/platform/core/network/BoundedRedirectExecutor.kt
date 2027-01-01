@@ -244,7 +244,7 @@ class BoundedRedirectExecutor(
         val buf = ByteArray(8192)
         var total = 0L
         stream.use { input ->
-            for (hop in 0..requestSpec.maxRedirects) {
+            while (true) {
                 val read = input.read(buf)
                 if (read == -1) break
                 total += read
