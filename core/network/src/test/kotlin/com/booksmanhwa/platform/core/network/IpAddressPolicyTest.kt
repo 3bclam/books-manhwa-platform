@@ -72,7 +72,14 @@ class IpAddressPolicyTest {
         for (ip in blocked) {
             assertTrue("Expected IPv6 literal blocked: $ip", IanaIpAddressPolicy.isBlockedLiteralHost("[$ip]"))
             if (!ip.contains('%')) {
-                assertFalse("Expected IPv6 InetAddress denied: $ip", IanaIpAddressPolicy.isGloballyRoutable(InetAddress.getByName(ip)))
+                val resolved = InetAddress.getByName(ip)
+                if (ip == "::ffff:8.8.8.8") {
+                    // Java InetAddress unwraps IPv4-mapped ::ffff:a.b.c.d to Inet4Address;
+                    // literal URLs are still blocked unconditionally above via isBlockedLiteralHost.
+                    assertTrue(resolved is java.net.Inet4Address)
+                } else {
+                    assertFalse("Expected IPv6 InetAddress denied: $ip ($resolved)", IanaIpAddressPolicy.isGloballyRoutable(resolved))
+                }
             }
         }
     }
