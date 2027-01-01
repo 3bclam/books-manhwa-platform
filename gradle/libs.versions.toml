@@ -3,7 +3,7 @@ agp = "9.1.1"
 kotlin = "2.4.20"
 ksp = "2.3.6"
 
-compileSdk = "37"
+compileSdk = "36"
 minSdk = "24"
 targetSdk = "36"
 
@@ -15,10 +15,10 @@ navigationCompose = "2.9.6"
 
 coroutines = "1.10.2"
 serializationJson = "1.11.0"
-okhttp = "5.5.1"
+okhttp = "5.3.0"
 tink = "1.24.0"
 jsoup = "1.24.1"
-coil = "3.7.0"
+coil = "3.3.0"
 
 room = "2.8.5"
 datastore = "1.2.1"
