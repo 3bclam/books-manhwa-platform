@@ -25,7 +25,8 @@
   },
   "permissions": {
     "networkDomains": [
-      "backend.ketabonline.com"
+      "backend.ketabonline.com",
+      "ketabonline.com"
     ],
     "capabilities": [
       "NETWORK_HTTPS"
