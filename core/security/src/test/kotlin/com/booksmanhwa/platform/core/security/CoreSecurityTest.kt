@@ -43,7 +43,7 @@ class CoreSecurityTest {
             """{"\r":1,"\u20ac":2,"1":3,"\u0080":4,"\u00f6":5,"\ud83d\ude00":6,"\ufb33":7}"""
         ).jsonObject
         assertEquals(
-            """{"\r":1,"1":3,"\u0080":4,"\u00f6":5,"\u20ac":2,"😀":6,"דּ":7}""",
+            "{\"\\r\":1,\"1\":3,\"\u0080\":4,\"\u00f6\":5,\"\u20ac\":2,\"\uD83D\uDE00\":6,\"\uFB33\":7}",
             JsonCanonicalizer.canonicalize(keyOrderInput)
         )
     }
