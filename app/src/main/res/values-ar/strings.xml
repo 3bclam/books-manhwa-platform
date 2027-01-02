@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">الكتب والمانهوا</string>
-    <string name="phase_badge">بيتا · 0.2</string>
+    <string name="phase_badge">بيتا · 0.3</string>
 
     <!-- Main Navigation -->
     <string name="nav_home">الرئيسية</string>
@@ -241,6 +241,57 @@
     <string name="error_not_found">غير موجود: %1$s</string>
     <string name="error_storage">حدث خطأ في التخزين المحلي لقاعدة البيانات.</string>
     <string name="error_unknown">حدث خطأ غير متوقع.</string>
+
+    <string name="action_show_more">عرض المزيد</string>
+    <string name="action_show_less">عرض أقل</string>
+
+    <!-- Open Knowledge Library & Highlights -->
+    <string name="okl_title">المكتبة المفتوحة</string>
+    <string name="discover_tab_extensions">الإضافات</string>
+    <string name="discover_source_note_multi">يبحث بالتوازي في جميع الإضافات الرسمية والخارجية المفعّلة عبر HTTPS</string>
+    <string name="okl_subtitle">ابحث في الكتب المجانية وOpen Library وويكي مصدر العربي وArchive.org وبيانات الكتب التجارية القانونية</string>
+    <string name="okl_search_hint">ابحث بعنوان كتاب أو مؤلف أو ISBN (مثل Atomic Habits)…</string>
+    <string name="okl_try_atomic_habits">جرّب «Atomic Habits»</string>
+    <string name="okl_empty_msg">لا توجد كتب مطابقة. جرّب عنوانًا أو مؤلفًا أو رقم ISBN آخر.</string>
+    <string name="okl_load_more">تحميل المزيد</string>
+    <string name="home_okl_card_desc">فهرس الكتب المفتوحة والتجارية</string>
+    <string name="home_highlights_counts">%1$d اقتباس · %2$d ملاحظة</string>
+    <string name="home_open_access_msg_v3">تصفّح كتب EPUB المجانية وويكي مصدر العربي واستعارة Open Library وبيانات الكتب التجارية مع روابط قانونية.</string>
+    <string name="avail_full_readable">متاح كاملًا للقراءة</string>
+    <string name="avail_preview_only">معاينة فقط</string>
+    <string name="avail_legal_lending">استعارة قانونية</string>
+    <string name="avail_purchase_required">يتطلب الشراء</string>
+    <string name="avail_user_imported">مُستورد من جهازك</string>
+    <string name="avail_desc_full">نسخة كاملة مرخصة ومتاحة للقراءة أو التنزيل دون إنترنت.</string>
+    <string name="avail_desc_preview">كتاب محمي بحقوق النشر أو يتطلب التحقق من الموقع الأصلي — معاينة فقط دون تنزيل غير مصرح به.</string>
+    <string name="avail_desc_lending">متاح عبر الاستعارة المكتبية الرقمية القانونية.</string>
+    <string name="avail_desc_purchase">بيانات وصفية فقط للكتاب التجاري. استخدم روابط الشراء أو المكتبات القانونية بالأسفل.</string>
+    <string name="avail_desc_imported">ملف شخصي قمت باستيراده من جهازك.</string>
+    <string name="library_open_preview">فتح المعاينة</string>
+    <string name="library_borrow_open_library">استعارة من Open Library</string>
+    <string name="library_metadata_title">بيانات الطبعة</string>
+    <string name="library_legal_links_title">روابط الشراء والمكتبات القانونية</string>
+    <string name="filter_history">سجل القراءة</string>
+    <string name="history_empty_title">لا يوجد سجل قراءة بعد</string>
+    <string name="history_empty_msg">تظهر الكتب والكوميكس التي تفتحها هنا مع آخر موضع توقفت عنده.</string>
+    <string name="reader_action_quotes">اقتباس</string>
+    <string name="reader_action_translate">ترجمة</string>
+    <string name="reader_action_note">ملاحظة</string>
+    <string name="highlights_title">مقتطفاتي</string>
+    <string name="highlights_tab_quotes">الاقتباسات</string>
+    <string name="highlights_tab_notes">الملاحظات</string>
+    <string name="highlights_search_hint">ابحث في الاقتباسات أو الملاحظات أو أسماء الكتب…</string>
+    <string name="highlights_sort_newest">الأحدث أولًا</string>
+    <string name="highlights_sort_oldest">الأقدم أولًا</string>
+    <string name="highlights_empty_quotes_title">لا توجد اقتباسات محفوظة بعد</string>
+    <string name="highlights_empty_quotes_msg">حدّد أي كلمة أو جملة أو فقرة داخل القارئ واضغط «اقتباس».</string>
+    <string name="highlights_empty_notes_title">لا توجد ملاحظات محفوظة بعد</string>
+    <string name="highlights_empty_notes_msg">حدّد مقطعًا داخل القارئ واضغط «ملاحظة» لتدوين أفكارك.</string>
+    <string name="highlights_open_book">فتح في الكتاب</string>
+    <string name="highlights_edit_note">تعديل الملاحظة</string>
+    <string name="highlights_export">تصدير ونسخ احتياطي</string>
+    <string name="highlights_export_md">تصدير بصيغة Markdown</string>
+    <string name="highlights_export_json">نسخ احتياطي JSON</string>
 
     <plurals name="collection_item_count">
         <item quantity="zero">لا توجد عناصر</item>

@@ -21,17 +21,25 @@ import com.booksmanhwa.platform.core.model.AppLanguage
 import com.booksmanhwa.platform.core.model.AppResult
 import com.booksmanhwa.platform.core.model.AppSettings
 import com.booksmanhwa.platform.core.model.Book
+import com.booksmanhwa.platform.core.model.BookAvailability
 import com.booksmanhwa.platform.core.model.BookFormat
+import com.booksmanhwa.platform.core.model.CatalogBook
 import com.booksmanhwa.platform.core.model.ContentIdentity
 import com.booksmanhwa.platform.core.model.ContentType
 import com.booksmanhwa.platform.core.model.DownloadItem
 import com.booksmanhwa.platform.core.model.DownloadStatus
 import com.booksmanhwa.platform.core.model.ExtensionRecord
+import com.booksmanhwa.platform.core.model.LibraryCategory
+import com.booksmanhwa.platform.core.model.LibraryEdition
 import com.booksmanhwa.platform.core.model.LibraryReadingStatus
+import com.booksmanhwa.platform.core.model.ReaderTextAnchor
 import com.booksmanhwa.platform.core.model.ReadingDirection
+import com.booksmanhwa.platform.core.model.ReadingHistoryEntry
 import com.booksmanhwa.platform.core.model.RepositoryHealth
 import com.booksmanhwa.platform.core.model.RepositoryRecord
 import com.booksmanhwa.platform.core.model.RepositoryTier
+import com.booksmanhwa.platform.core.model.SavedNote
+import com.booksmanhwa.platform.core.model.SavedQuote
 import com.booksmanhwa.platform.core.model.SearchHistoryItem
 import com.booksmanhwa.platform.core.model.SortOrder
 import com.booksmanhwa.platform.core.model.ThemeMode
@@ -39,6 +47,7 @@ import com.booksmanhwa.platform.core.model.UnifiedLibraryItem
 import com.booksmanhwa.platform.core.model.UserCollection
 import com.booksmanhwa.platform.database.preferences.SettingsRepository
 import com.booksmanhwa.platform.database.repository.LibraryRepository
+import com.booksmanhwa.platform.database.repository.SaveQuoteResult
 import com.booksmanhwa.platform.downloads.DownloadScheduler
 import com.booksmanhwa.platform.extensions.api.ChapterPayload
 import com.booksmanhwa.platform.extensions.api.ChapterSummary
@@ -48,11 +57,19 @@ import com.booksmanhwa.platform.extensions.api.SearchQuery
 import com.booksmanhwa.platform.extensions.api.SearchResultItem
 import com.booksmanhwa.platform.extensions.api.WorkDetails
 import com.booksmanhwa.platform.extensions.runtime.BuiltInCatalog
+import com.booksmanhwa.platform.reader.epub.ReaderHighlightRange
+import com.booksmanhwa.platform.reader.epub.ReaderSelectionAction
+import com.booksmanhwa.platform.reader.epub.ReaderTranslationController
 import com.booksmanhwa.platform.repository.OfficialRepositoryConfig
 import com.booksmanhwa.platform.repository.RepositorySyncResult
 import com.booksmanhwa.platform.repository.RepositorySyncService
 import com.booksmanhwa.platform.repository.RepositoryTrustState
+import com.booksmanhwa.platform.repository.catalog.DigitalLibraryConfig
+import com.booksmanhwa.platform.repository.catalog.DigitalLibraryService
+import com.booksmanhwa.platform.ui.screens.CatalogBookDetailsState
 import com.booksmanhwa.platform.ui.screens.DetailsUiState
+import com.booksmanhwa.platform.ui.screens.OpenLibraryUiState
+import kotlinx.serialization.json.Json
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -78,6 +95,7 @@ enum class LibraryFilter {
     FAVORITES,
     READING,
     COMPLETED,
+    HISTORY,
     COLLECTIONS
 }
 
@@ -110,13 +128,15 @@ sealed interface ReaderLaunchSpec {
     val itemId: String
     val contentType: ContentType
     val title: String
+    val author: String?
 
     data class Pdf(
         override val itemId: String,
         override val contentType: ContentType,
         override val title: String,
         val sourcePathOrUri: String,
-        val initialPageIndex: Int = 0
+        val initialPageIndex: Int = 0,
+        override val author: String? = null
     ) : ReaderLaunchSpec
 
     data class Epub(
@@ -126,7 +146,9 @@ sealed interface ReaderLaunchSpec {
         val sourcePathOrUri: String? = null,
         val inlinePlainText: String? = null,
         val inlineIsRtl: Boolean = false,
-        val initialChapterIndex: Int = 0
+        val initialChapterIndex: Int = 0,
+        val initialAnchorOffset: Int = 0,
+        override val author: String? = null
     ) : ReaderLaunchSpec
 
     data class Comic(
@@ -136,7 +158,8 @@ sealed interface ReaderLaunchSpec {
         val sourcePathOrUri: String? = null,
         val remotePageUrls: List<String> = emptyList(),
         val defaultDirection: ReadingDirection = ReadingDirection.VERTICAL_STRIP,
-        val initialPageIndex: Int = 0
+        val initialPageIndex: Int = 0,
+        override val author: String? = null
     ) : ReaderLaunchSpec
 }
 
@@ -164,7 +187,13 @@ data class AppUiState(
     val detailsState: DetailsUiState = DetailsUiState(),
     val pendingTrustPrompt: PendingTrustPrompt? = null,
     val syncingRepoId: String? = null,
-    val activeReader: ReaderLaunchSpec? = null
+    val activeReader: ReaderLaunchSpec? = null,
+    val discoverTabIndex: Int = 0,
+    val openLibraryState: OpenLibraryUiState = OpenLibraryUiState(),
+    val catalogDetailsState: CatalogBookDetailsState = CatalogBookDetailsState(),
+    val quotes: List<SavedQuote> = emptyList(),
+    val notes: List<SavedNote> = emptyList(),
+    val readingHistory: List<ReadingHistoryEntry> = emptyList()
 ) {
     val continueReadingItems: List<UnifiedLibraryItem>
         get() = libraryItems.filter { it.progressPercent > 0f && it.progressPercent < 100f }
@@ -194,6 +223,7 @@ data class AppUiState(
             LibraryFilter.FAVORITES -> libraryItems.filter { it.isFavorite }
             LibraryFilter.READING -> libraryItems.filter { it.readingStatus == LibraryReadingStatus.READING }
             LibraryFilter.COMPLETED -> libraryItems.filter { it.readingStatus == LibraryReadingStatus.COMPLETED }
+            LibraryFilter.HISTORY -> emptyList()
             LibraryFilter.COLLECTIONS -> emptyList()
         }
 
@@ -222,7 +252,10 @@ private data class LocalUiState(
     val activeReader: ReaderLaunchSpec? = null,
     val discoveredExtensions: List<DiscoveredExtensionItem> = emptyList(),
     val installingExtensionId: String? = null,
-    val extensionActionError: String? = null
+    val extensionActionError: String? = null,
+    val discoverTabIndex: Int = 0,
+    val openLibraryState: OpenLibraryUiState = OpenLibraryUiState(),
+    val catalogDetailsState: CatalogBookDetailsState = CatalogBookDetailsState()
 )
 
 class AppViewModel(
@@ -233,9 +266,12 @@ class AppViewModel(
     private val catalogPlugin: ExtensionPlugin? = null,
     private val repositorySyncService: RepositorySyncService? = null,
     private val downloadScheduler: DownloadScheduler? = null,
-    private val extensionManager: ExtensionManager? = null
+    private val extensionManager: ExtensionManager? = null,
+    private val digitalLibraryService: DigitalLibraryService? = null,
+    val translationController: ReaderTranslationController? = null
 ) : ViewModel() {
 
+    private val jsonCodec = Json { ignoreUnknownKeys = true }
     private val localState = MutableStateFlow(LocalUiState())
     private val installedPlugins = ConcurrentHashMap<String, ExtensionPlugin>()
     private val pendingVerifiedManifests = ConcurrentHashMap<String, RepositorySyncResult.PendingTrustConfirmation>()
@@ -258,8 +294,15 @@ class AppViewModel(
             localState
         ) { downloads, repos, extensions, local ->
             Quad(downloads, repos, extensions, local)
+        },
+        combine(
+            libraryRepository.observeQuotes(),
+            libraryRepository.observeNotes(),
+            libraryRepository.observeReadingHistory()
+        ) { quotes, notes, history ->
+            Triple(quotes, notes, history)
         }
-    ) { first, second ->
+    ) { first, second, third ->
         val local = second.d
         AppUiState(
             settings = first.a.first,
@@ -285,7 +328,13 @@ class AppViewModel(
             detailsState = local.detailsState,
             pendingTrustPrompt = local.pendingTrustPrompt,
             syncingRepoId = local.syncingRepoId,
-            activeReader = local.activeReader
+            activeReader = local.activeReader,
+            discoverTabIndex = local.discoverTabIndex,
+            openLibraryState = local.openLibraryState,
+            catalogDetailsState = local.catalogDetailsState,
+            quotes = third.first,
+            notes = third.second,
+            readingHistory = third.third
         )
     }.stateIn(
         scope = viewModelScope,
@@ -296,6 +345,9 @@ class AppViewModel(
     init {
         refreshStorageSnapshot()
         hydrateExtensionsAndCatalogs()
+        if (digitalLibraryService != null) {
+            searchOpenLibrary(explicitQuery = "")
+        }
     }
 
     private fun hydrateExtensionsAndCatalogs() {
@@ -328,6 +380,483 @@ class AppViewModel(
 
     fun clearExtensionActionError() {
         localState.update { it.copy(extensionActionError = null) }
+    }
+
+    // Open Knowledge Library
+    fun onDiscoverTabSelected(index: Int) {
+        localState.update { it.copy(discoverTabIndex = index.coerceIn(0, 1)) }
+    }
+
+    fun onOpenLibraryQueryChanged(query: String) {
+        localState.update { it.copy(openLibraryState = it.openLibraryState.copy(query = query)) }
+    }
+
+    fun onOpenLibraryLanguageSelected(language: String?) {
+        localState.update { it.copy(openLibraryState = it.openLibraryState.copy(selectedLanguage = language)) }
+        searchOpenLibrary(explicitQuery = localState.value.openLibraryState.query)
+    }
+
+    fun onOpenLibraryCategorySelected(category: LibraryCategory?) {
+        localState.update { it.copy(openLibraryState = it.openLibraryState.copy(selectedCategory = category)) }
+        val service = digitalLibraryService ?: return
+        if (category == null) {
+            searchOpenLibrary(explicitQuery = localState.value.openLibraryState.query)
+            return
+        }
+        localState.update { it.copy(openLibraryState = it.openLibraryState.copy(isLoading = true, errorMessage = null, page = 1)) }
+        viewModelScope.launch(dispatchers.io) {
+            runCatching { service.browseCategory(category, page = 1, pageSize = 20) }
+                .fold(
+                    onSuccess = { page ->
+                        localState.update {
+                            it.copy(
+                                openLibraryState = it.openLibraryState.copy(
+                                    isLoading = false,
+                                    books = page.items,
+                                    page = 1,
+                                    hasMore = page.hasMore,
+                                    providerStatuses = page.providerStatuses
+                                )
+                            )
+                        }
+                    },
+                    onFailure = { e ->
+                        localState.update {
+                            it.copy(openLibraryState = it.openLibraryState.copy(isLoading = false, errorMessage = e.message))
+                        }
+                    }
+                )
+        }
+    }
+
+    fun searchOpenLibrary(explicitQuery: String? = null) {
+        val service = digitalLibraryService ?: return
+        val cur = localState.value.openLibraryState
+        val q = (explicitQuery ?: cur.query).trim()
+        localState.update {
+            it.copy(
+                openLibraryState = it.openLibraryState.copy(
+                    query = q,
+                    lastSubmittedQuery = q.ifEmpty { null },
+                    isLoading = true,
+                    errorMessage = null,
+                    page = 1
+                )
+            )
+        }
+        viewModelScope.launch(dispatchers.io) {
+            if (q.isNotEmpty()) libraryRepository.recordSearch(q, ContentType.BOOK)
+            runCatching {
+                service.searchBooks(
+                    query = q,
+                    category = cur.selectedCategory,
+                    languageFilter = cur.selectedLanguage,
+                    page = 1,
+                    pageSize = 20
+                )
+            }.fold(
+                onSuccess = { page ->
+                    localState.update {
+                        it.copy(
+                            openLibraryState = it.openLibraryState.copy(
+                                isLoading = false,
+                                books = page.items,
+                                page = 1,
+                                hasMore = page.hasMore,
+                                providerStatuses = page.providerStatuses,
+                                errorMessage = if (page.items.isEmpty()) "No books found. Try another title, author, or category." else null
+                            )
+                        )
+                    }
+                },
+                onFailure = { e ->
+                    localState.update {
+                        it.copy(
+                            openLibraryState = it.openLibraryState.copy(
+                                isLoading = false,
+                                errorMessage = e.message ?: "Library search failed"
+                            )
+                        )
+                    }
+                }
+            )
+        }
+    }
+
+    fun loadMoreOpenLibrary() {
+        val service = digitalLibraryService ?: return
+        val cur = localState.value.openLibraryState
+        if (cur.isLoadingMore || !cur.hasMore) return
+        val nextPage = cur.page + 1
+        localState.update { it.copy(openLibraryState = it.openLibraryState.copy(isLoadingMore = true)) }
+        viewModelScope.launch(dispatchers.io) {
+            val res = runCatching {
+                if (cur.selectedCategory != null && cur.lastSubmittedQuery.isNullOrBlank()) {
+                    service.browseCategory(cur.selectedCategory, page = nextPage, pageSize = 20)
+                } else {
+                    service.searchBooks(
+                        query = cur.lastSubmittedQuery.orEmpty(),
+                        category = cur.selectedCategory,
+                        languageFilter = cur.selectedLanguage,
+                        page = nextPage,
+                        pageSize = 20
+                    )
+                }
+            }
+            res.fold(
+                onSuccess = { page ->
+                    localState.update {
+                        val combined = (it.openLibraryState.books + page.items).distinctBy { b -> b.bookId }
+                        it.copy(
+                            openLibraryState = it.openLibraryState.copy(
+                                isLoadingMore = false,
+                                books = combined,
+                                page = nextPage,
+                                hasMore = page.hasMore,
+                                providerStatuses = page.providerStatuses
+                            )
+                        )
+                    }
+                },
+                onFailure = {
+                    localState.update { it.copy(openLibraryState = it.openLibraryState.copy(isLoadingMore = false)) }
+                }
+            )
+        }
+    }
+
+    fun openCatalogBookDetails(book: CatalogBook) {
+        val dbId = stableItemId(ContentType.BOOK, DigitalLibraryConfig.REPOSITORY_ID, book.bookId)
+        val dl = uiState.value.downloads.firstOrNull { it.itemId == dbId }
+        localState.update {
+            it.copy(
+                catalogDetailsState = CatalogBookDetailsState(
+                    isLoading = true,
+                    book = book,
+                    localDownload = dl
+                )
+            )
+        }
+        viewModelScope.launch(dispatchers.io) {
+            val existing = libraryRepository.getBookById(dbId)
+            val enriched = digitalLibraryService?.enrichBookDetails(book) ?: book
+            localState.update {
+                it.copy(
+                    catalogDetailsState = it.catalogDetailsState.copy(
+                        isLoading = false,
+                        book = enriched,
+                        isInLibrary = existing?.isInLibrary == true
+                    )
+                )
+            }
+        }
+    }
+
+    fun toggleCatalogBookInLibrary(book: CatalogBook) {
+        viewModelScope.launch(dispatchers.io) {
+            val dbId = stableItemId(ContentType.BOOK, DigitalLibraryConfig.REPOSITORY_ID, book.bookId)
+            val existing = libraryRepository.getBookById(dbId)
+            val now = System.currentTimeMillis()
+            val newInLib = !(existing?.isInLibrary ?: false)
+            libraryRepository.upsertBook(
+                Book(
+                    id = dbId,
+                    sourceId = DigitalLibraryConfig.REPOSITORY_ID,
+                    extensionId = null,
+                    externalId = book.bookId,
+                    title = book.title,
+                    normalizedTitle = ArabicNormalizer.normalize(book.title),
+                    author = book.authors.joinToString(", ").ifBlank { null },
+                    description = book.description,
+                    coverUrl = book.coverUrl,
+                    localCoverPath = null,
+                    languageTag = book.languageTag,
+                    genres = book.genres,
+                    publisher = book.publisher,
+                    publicationDate = book.publicationDate,
+                    isbn = book.isbn,
+                    availableFormats = listOfNotNull(book.primaryFormat),
+                    isInLibrary = newInLib,
+                    isFavorite = existing?.isFavorite ?: false,
+                    readingStatus = LibraryReadingStatus.PLAN_TO_READ,
+                    addedAtEpochMs = existing?.addedAtEpochMs ?: now,
+                    updatedAtEpochMs = now
+                )
+            )
+            localState.update {
+                it.copy(catalogDetailsState = it.catalogDetailsState.copy(isInLibrary = newInLib))
+            }
+        }
+    }
+
+    fun openCatalogBookOnline(book: CatalogBook, edition: LibraryEdition?, onReady: () -> Unit) {
+        if (book.availability != BookAvailability.FULL_READABLE) return
+        val dbId = stableItemId(ContentType.BOOK, DigitalLibraryConfig.REPOSITORY_ID, book.bookId)
+        val service = digitalLibraryService ?: return
+        if (book.bookId.startsWith("ws:") || edition?.sourceProvider?.contains("Wikisource", ignoreCase = true) == true) {
+            localState.update { it.copy(catalogDetailsState = it.catalogDetailsState.copy(isOpeningReader = true)) }
+            viewModelScope.launch(dispatchers.io) {
+                val pageTitle = book.bookId.removePrefix("ws:")
+                service.fetchWikisourcePlainText(pageTitle).fold(
+                    onSuccess = { text ->
+                        localState.update {
+                            it.copy(
+                                catalogDetailsState = it.catalogDetailsState.copy(isOpeningReader = false),
+                                activeReader = ReaderLaunchSpec.Epub(
+                                    itemId = dbId,
+                                    contentType = ContentType.BOOK,
+                                    title = book.title,
+                                    author = book.authors.joinToString(", ").ifBlank { null },
+                                    inlinePlainText = text,
+                                    inlineIsRtl = true
+                                )
+                            )
+                        }
+                        withContext(dispatchers.main) { onReady() }
+                    },
+                    onFailure = { e ->
+                        localState.update {
+                            it.copy(
+                                catalogDetailsState = it.catalogDetailsState.copy(isOpeningReader = false),
+                                transientMessage = UiMessage.Dynamic(e.message ?: "Unable to fetch online text")
+                            )
+                        }
+                    }
+                )
+            }
+        }
+    }
+
+    fun downloadCatalogEdition(book: CatalogBook, edition: LibraryEdition, queuedMessage: String) {
+        if (book.availability != BookAvailability.FULL_READABLE) return
+        val scheduler = downloadScheduler ?: return
+        val url = edition.downloadUrl ?: return
+        viewModelScope.launch(dispatchers.io) {
+            val dbId = stableItemId(ContentType.BOOK, DigitalLibraryConfig.REPOSITORY_ID, book.bookId)
+            val now = System.currentTimeMillis()
+            val existing = libraryRepository.getBookById(dbId)
+            libraryRepository.upsertBook(
+                Book(
+                    id = dbId,
+                    sourceId = DigitalLibraryConfig.REPOSITORY_ID,
+                    extensionId = null,
+                    externalId = book.bookId,
+                    title = book.title,
+                    normalizedTitle = ArabicNormalizer.normalize(book.title),
+                    author = book.authors.joinToString(", ").ifBlank { null },
+                    description = book.description,
+                    coverUrl = book.coverUrl,
+                    localCoverPath = null,
+                    languageTag = book.languageTag,
+                    genres = book.genres,
+                    publisher = book.publisher,
+                    publicationDate = book.publicationDate,
+                    isbn = book.isbn,
+                    availableFormats = listOfNotNull(edition.bookFormat ?: book.primaryFormat),
+                    isInLibrary = true,
+                    isFavorite = existing?.isFavorite ?: false,
+                    readingStatus = LibraryReadingStatus.PLAN_TO_READ,
+                    addedAtEpochMs = existing?.addedAtEpochMs ?: now,
+                    updatedAtEpochMs = now
+                )
+            )
+            val ext = when (edition.bookFormat) {
+                BookFormat.PDF -> "pdf"
+                BookFormat.EPUB -> "epub"
+                else -> "txt"
+            }
+            val fileName = "${InputValidators.sanitizeFileName(book.title)}_${InputValidators.sanitizeFileName(book.bookId)}.$ext"
+            scheduler.enqueueDownload(
+                contentType = ContentType.BOOK,
+                itemId = dbId,
+                itemTitle = book.title,
+                chapterId = edition.editionId,
+                chapterTitle = edition.label,
+                sourceUrl = url,
+                expectedSha256 = edition.sha256,
+                suggestedFileName = fileName,
+                mimeType = when (ext) {
+                    "pdf" -> "application/pdf"
+                    "epub" -> "application/epub+zip"
+                    else -> "text/plain"
+                },
+                allowedDomains = DigitalLibraryConfig.DOWNLOAD_ALLOWED_DOMAINS,
+                wifiOnly = uiState.value.settings.downloadWifiOnly
+            )
+            localState.update {
+                it.copy(
+                    catalogDetailsState = it.catalogDetailsState.copy(isInLibrary = true),
+                    transientMessage = UiMessage.Dynamic(queuedMessage)
+                )
+            }
+        }
+    }
+
+    // Quotes & Notes (My Highlights)
+    fun saveReaderQuote(spec: ReaderLaunchSpec, selection: ReaderSelectionAction) {
+        viewModelScope.launch(dispatchers.io) {
+            val res = libraryRepository.addQuote(
+                contentType = spec.contentType,
+                itemId = spec.itemId,
+                bookTitle = spec.title,
+                author = spec.author,
+                chapterIndex = selection.chapterIndex,
+                chapterTitle = selection.chapterTitle,
+                locatorJson = jsonCodec.encodeToString(selection.anchor),
+                selectedText = selection.selectedText,
+                isRtl = selection.isRtl
+            )
+            val msg = when (res) {
+                is SaveQuoteResult.Saved -> "Quote saved to My Highlights"
+                is SaveQuoteResult.Duplicate -> "Quote already saved"
+            }
+            localState.update { it.copy(transientMessage = UiMessage.Dynamic(msg)) }
+        }
+    }
+
+    fun saveReaderNote(spec: ReaderLaunchSpec, selection: ReaderSelectionAction, noteText: String) {
+        viewModelScope.launch(dispatchers.io) {
+            libraryRepository.addNote(
+                contentType = spec.contentType,
+                itemId = spec.itemId,
+                bookTitle = spec.title,
+                author = spec.author,
+                chapterIndex = selection.chapterIndex,
+                chapterTitle = selection.chapterTitle,
+                locatorJson = jsonCodec.encodeToString(selection.anchor),
+                selectedText = selection.selectedText,
+                noteText = noteText,
+                isRtl = selection.isRtl
+            )
+            localState.update { it.copy(transientMessage = UiMessage.Dynamic("Note saved to My Highlights")) }
+        }
+    }
+
+    fun savePdfPageQuote(spec: ReaderLaunchSpec.Pdf, pageIndex: Int, text: String) {
+        viewModelScope.launch(dispatchers.io) {
+            val anchor = ReaderTextAnchor(chapterIndex = 0, startOffset = 0, endOffset = 0, pageIndex = pageIndex, snippet = text.take(120))
+            val res = libraryRepository.addQuote(
+                contentType = spec.contentType,
+                itemId = spec.itemId,
+                bookTitle = spec.title,
+                author = spec.author,
+                chapterIndex = pageIndex,
+                chapterTitle = "Page ${pageIndex + 1}",
+                locatorJson = jsonCodec.encodeToString(anchor),
+                selectedText = text,
+                isRtl = com.booksmanhwa.platform.repository.catalog.LanguageDetector.detect(text) == "ar"
+            )
+            val msg = if (res is SaveQuoteResult.Saved) "Quote saved (Page ${pageIndex + 1})" else "Quote already saved"
+            localState.update { it.copy(transientMessage = UiMessage.Dynamic(msg)) }
+        }
+    }
+
+    fun savePdfPageNote(spec: ReaderLaunchSpec.Pdf, pageIndex: Int, passage: String, noteText: String) {
+        viewModelScope.launch(dispatchers.io) {
+            val anchor = ReaderTextAnchor(chapterIndex = 0, startOffset = 0, endOffset = 0, pageIndex = pageIndex, snippet = passage.take(120))
+            libraryRepository.addNote(
+                contentType = spec.contentType,
+                itemId = spec.itemId,
+                bookTitle = spec.title,
+                author = spec.author,
+                chapterIndex = pageIndex,
+                chapterTitle = "Page ${pageIndex + 1}",
+                locatorJson = jsonCodec.encodeToString(anchor),
+                selectedText = passage,
+                noteText = noteText,
+                isRtl = com.booksmanhwa.platform.repository.catalog.LanguageDetector.detect(passage.ifBlank { noteText }) == "ar"
+            )
+            localState.update { it.copy(transientMessage = UiMessage.Dynamic("Note saved (Page ${pageIndex + 1})")) }
+        }
+    }
+
+    fun deleteQuote(quoteId: String) {
+        viewModelScope.launch(dispatchers.io) { libraryRepository.deleteQuote(quoteId) }
+    }
+
+    fun updateNote(noteId: String, noteText: String) {
+        viewModelScope.launch(dispatchers.io) { libraryRepository.updateNote(noteId, noteText) }
+    }
+
+    fun deleteNote(noteId: String) {
+        viewModelScope.launch(dispatchers.io) { libraryRepository.deleteNote(noteId) }
+    }
+
+    fun highlightsForItem(itemId: String): List<ReaderHighlightRange> {
+        val state = uiState.value
+        val qs = state.quotes.filter { it.itemId == itemId }.mapNotNull { q ->
+            val anchor = runCatching { jsonCodec.decodeFromString<ReaderTextAnchor>(q.locatorJson) }.getOrNull() ?: return@mapNotNull null
+            if (anchor.endOffset > anchor.startOffset) ReaderHighlightRange(anchor.chapterIndex, anchor.startOffset, anchor.endOffset, isNote = false) else null
+        }
+        val ns = state.notes.filter { it.itemId == itemId }.mapNotNull { n ->
+            val anchor = runCatching { jsonCodec.decodeFromString<ReaderTextAnchor>(n.locatorJson) }.getOrNull() ?: return@mapNotNull null
+            if (anchor.endOffset > anchor.startOffset) ReaderHighlightRange(anchor.chapterIndex, anchor.startOffset, anchor.endOffset, isNote = true) else null
+        }
+        return qs + ns
+    }
+
+    fun openHighlightAnchor(
+        itemId: String,
+        locatorJson: String,
+        fallbackTitle: String,
+        fallbackAuthor: String?,
+        onOpenReader: () -> Unit
+    ) {
+        val anchor = runCatching { jsonCodec.decodeFromString<ReaderTextAnchor>(locatorJson) }.getOrNull() ?: ReaderTextAnchor()
+        viewModelScope.launch(dispatchers.io) {
+            val dl = uiState.value.downloads.firstOrNull {
+                it.itemId == itemId && it.status == DownloadStatus.COMPLETED && it.localRelativePath != null
+            }
+            if (dl != null) {
+                val file = downloadScheduler?.resolveLocalFile(dl.localRelativePath)
+                if (file != null) {
+                    val spec = if (file.extension.equals("pdf", true)) {
+                        ReaderLaunchSpec.Pdf(itemId, dl.contentType, fallbackTitle, file.absolutePath, initialPageIndex = anchor.pageIndex, author = fallbackAuthor)
+                    } else {
+                        ReaderLaunchSpec.Epub(itemId, dl.contentType, fallbackTitle, sourcePathOrUri = file.absolutePath, initialChapterIndex = anchor.chapterIndex, initialAnchorOffset = anchor.startOffset, author = fallbackAuthor)
+                    }
+                    localState.update { it.copy(activeReader = spec) }
+                    withContext(dispatchers.main) { onOpenReader() }
+                    return@launch
+                }
+            }
+            val book = libraryRepository.getBookById(itemId)
+            if (book != null && book.sourceId.startsWith("local.import.")) {
+                val format = book.sourceId.removePrefix("local.import.")
+                val spec = if (format == "pdf") {
+                    ReaderLaunchSpec.Pdf(book.id, ContentType.BOOK, book.title, book.externalId, initialPageIndex = anchor.pageIndex, author = book.author)
+                } else {
+                    ReaderLaunchSpec.Epub(book.id, ContentType.BOOK, book.title, sourcePathOrUri = book.externalId, initialChapterIndex = anchor.chapterIndex, initialAnchorOffset = anchor.startOffset, author = book.author)
+                }
+                localState.update { it.copy(activeReader = spec) }
+                withContext(dispatchers.main) { onOpenReader() }
+                return@launch
+            }
+            if (book != null && book.externalId.startsWith("ws:") && digitalLibraryService != null) {
+                val pageTitle = book.externalId.removePrefix("ws:")
+                digitalLibraryService.fetchWikisourcePlainText(pageTitle).onSuccess { text ->
+                    localState.update {
+                        it.copy(
+                            activeReader = ReaderLaunchSpec.Epub(
+                                itemId = book.id,
+                                contentType = ContentType.BOOK,
+                                title = book.title,
+                                author = book.author,
+                                inlinePlainText = text,
+                                inlineIsRtl = true,
+                                initialChapterIndex = 0,
+                                initialAnchorOffset = anchor.startOffset
+                            )
+                        )
+                    }
+                    withContext(dispatchers.main) { onOpenReader() }
+                    return@launch
+                }
+            }
+            localState.update {
+                it.copy(transientMessage = UiMessage.Dynamic("Original book file is not stored locally. Download or re-import it to jump directly to this anchor."))
+            }
+        }
     }
 
     // Discover & live multi-extension search
@@ -604,6 +1133,7 @@ class AppViewModel(
                                         itemId = itemId,
                                         contentType = ContentType.BOOK,
                                         title = payload.title,
+                                        author = work.creator,
                                         inlinePlainText = payload.plainText,
                                         inlineIsRtl = isRtl
                                     )
@@ -1291,7 +1821,9 @@ class AppViewModel(
                 catalogPlugin = container.gutendexRuntime,
                 repositorySyncService = container.repositorySyncService,
                 downloadScheduler = container.downloadScheduler,
-                extensionManager = container.extensionManager
+                extensionManager = container.extensionManager,
+                digitalLibraryService = container.digitalLibraryService,
+                translationController = container.translationController
             )
 
         internal fun provideFactory(
@@ -1302,7 +1834,9 @@ class AppViewModel(
             catalogPlugin: ExtensionPlugin? = null,
             repositorySyncService: RepositorySyncService? = null,
             downloadScheduler: DownloadScheduler? = null,
-            extensionManager: ExtensionManager? = null
+            extensionManager: ExtensionManager? = null,
+            digitalLibraryService: DigitalLibraryService? = null,
+            translationController: ReaderTranslationController? = null
         ): ViewModelProvider.Factory =
             object : ViewModelProvider.Factory {
                 @Suppress("UNCHECKED_CAST")
@@ -1318,7 +1852,9 @@ class AppViewModel(
                         catalogPlugin = catalogPlugin,
                         repositorySyncService = repositorySyncService,
                         downloadScheduler = downloadScheduler,
-                        extensionManager = extensionManager
+                        extensionManager = extensionManager,
+                        digitalLibraryService = digitalLibraryService,
+                        translationController = translationController
                     ) as T
                 }
             }

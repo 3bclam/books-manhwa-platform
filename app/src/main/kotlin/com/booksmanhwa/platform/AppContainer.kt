@@ -17,8 +17,12 @@ import com.booksmanhwa.platform.downloads.WorkManagerDownloadScheduler
 import com.booksmanhwa.platform.extensions.runtime.BuiltInCatalog
 import com.booksmanhwa.platform.extensions.runtime.DeclarativePipelineRuntime
 import com.booksmanhwa.platform.extensions.runtime.HostCapabilityBroker
+import com.booksmanhwa.platform.reader.epub.ReaderTranslationController
 import com.booksmanhwa.platform.repository.OfficialRepositoryConfig
 import com.booksmanhwa.platform.repository.RepositorySyncService
+import com.booksmanhwa.platform.repository.catalog.DigitalLibraryService
+import com.booksmanhwa.platform.repository.catalog.MyMemoryOnlineTranslator
+import com.booksmanhwa.platform.translation.AndroidTranslationManager
 import okhttp3.OkHttpClient
 import java.io.File
 
@@ -56,9 +60,10 @@ class AndroidStorageStatsProvider(context: Context) : StorageStatsProvider {
 }
 
 /**
- * Manual constructor-injected dependency container (ADR-009 safe reversible default).
- * Wires Room, DataStore, SSRF-safe OkHttp, pinned official Ed25519 repository sync,
- * dynamic `.bmext` extension manager, built-in Gutendex fallback source, and WorkManager downloads.
+ * Manual constructor-injected dependency container.
+ * Wires Room v3 (incl. quotes & notes), DataStore, SSRF-safe OkHttp, Open Knowledge Library,
+ * ML Kit offline-first translation controller, official Ed25519 extension repository,
+ * dynamic `.bmext` runtime manager, built-in Gutendex fallback source, and WorkManager downloads.
  */
 class AppContainer(context: Context) {
     private val appContext = context.applicationContext
@@ -75,6 +80,12 @@ class AppContainer(context: Context) {
     val httpExecutor: BoundedRedirectExecutor = BoundedRedirectExecutor(
         client = safeOkHttpClient,
         addressPolicy = IanaIpAddressPolicy
+    )
+    val digitalLibraryService: DigitalLibraryService = DigitalLibraryService(
+        httpExecutor = httpExecutor
+    )
+    val translationController: ReaderTranslationController = AndroidTranslationManager(
+        onlineTranslator = MyMemoryOnlineTranslator(httpExecutor)
     )
     val repositorySyncService: RepositorySyncService = RepositorySyncService(
         httpExecutor = httpExecutor,

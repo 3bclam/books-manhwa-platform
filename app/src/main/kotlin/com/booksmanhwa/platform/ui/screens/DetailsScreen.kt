@@ -37,14 +37,22 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import com.booksmanhwa.platform.R
@@ -55,6 +63,7 @@ import com.booksmanhwa.platform.core.model.DownloadItem
 import com.booksmanhwa.platform.core.model.DownloadStatus
 import com.booksmanhwa.platform.extensions.api.ChapterSummary
 import com.booksmanhwa.platform.extensions.api.WorkDetails
+import com.booksmanhwa.platform.repository.catalog.LanguageDetector
 
 data class DetailsUiState(
     val isLoading: Boolean = false,
@@ -78,6 +87,8 @@ fun DetailsScreen(
     onDownloadChapter: (ChapterSummary) -> Unit,
     onOpenOffline: (DownloadItem) -> Unit
 ) {
+    var summaryExpanded by remember(state.work?.externalId) { mutableStateOf(false) }
+
     Scaffold(
         topBar = {
             TopAppBar(
@@ -153,7 +164,7 @@ fun DetailsScreen(
                                     AsyncImage(
                                         model = work.coverUrl,
                                         contentDescription = work.title,
-                                        contentScale = ContentScale.Crop,
+                                        contentScale = if (work.contentType == ContentType.BOOK) ContentScale.Crop else ContentScale.Fit,
                                         modifier = Modifier.fillMaxSize()
                                     )
                                 } else {
@@ -245,16 +256,28 @@ fun DetailsScreen(
 
                     if (!work.description.isNullOrBlank()) {
                         item {
+                            val summaryText = work.description.orEmpty()
+                            val isRtlSummary = work.languageTag.startsWith("ar", ignoreCase = true) ||
+                                LanguageDetector.detect(summaryText) == "ar"
                             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                 Text(
                                     text = stringResource(R.string.details_summary),
                                     style = MaterialTheme.typography.titleMedium
                                 )
-                                Text(
-                                    text = work.description.orEmpty(),
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
+                                CompositionLocalProvider(LocalLayoutDirection provides if (isRtlSummary) LayoutDirection.Rtl else LayoutDirection.Ltr) {
+                                    Text(
+                                        text = summaryText,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = if (summaryExpanded) Int.MAX_VALUE else 6,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                                if (summaryText.length > 260) {
+                                    TextButton(onClick = { summaryExpanded = !summaryExpanded }) {
+                                        Text(stringResource(if (summaryExpanded) R.string.action_show_less else R.string.action_show_more))
+                                    }
+                                }
                             }
                         }
                     }

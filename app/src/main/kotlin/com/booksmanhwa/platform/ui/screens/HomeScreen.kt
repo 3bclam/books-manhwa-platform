@@ -25,6 +25,7 @@ import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.AutoStories
 import androidx.compose.material.icons.rounded.Bookmarks
 import androidx.compose.material.icons.rounded.CollectionsBookmark
+import androidx.compose.material.icons.rounded.FormatQuote
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Update
 import androidx.compose.material3.Icon
@@ -51,6 +52,8 @@ import com.booksmanhwa.platform.ui.AppUiState
 fun HomeScreen(
     uiState: AppUiState,
     onSearchClick: () -> Unit,
+    onOpenLibraryCatalog: () -> Unit,
+    onOpenHighlights: () -> Unit,
     onCategoryClick: (ContentType) -> Unit,
     onLibraryItemClick: (UnifiedLibraryItem) -> Unit,
     onOpenRepositories: () -> Unit
@@ -106,6 +109,42 @@ fun HomeScreen(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+            }
+        }
+
+        // Quick access to Open Knowledge Library & My Highlights
+        item {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Surface(
+                    modifier = Modifier.weight(1f).clickable(onClick = onOpenLibraryCatalog),
+                    shape = MaterialTheme.shapes.medium,
+                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f)
+                ) {
+                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Icon(Icons.AutoMirrored.Rounded.MenuBook, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimaryContainer)
+                        Text(stringResource(R.string.okl_title), style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(stringResource(R.string.home_okl_card_desc), style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f))
+                    }
+                }
+                Surface(
+                    modifier = Modifier.weight(1f).clickable(onClick = onOpenHighlights),
+                    shape = MaterialTheme.shapes.medium,
+                    color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.7f)
+                ) {
+                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Icon(Icons.Rounded.FormatQuote, contentDescription = null, tint = MaterialTheme.colorScheme.onSecondaryContainer)
+                        Text(stringResource(R.string.highlights_title), style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(
+                            stringResource(R.string.home_highlights_counts, uiState.quotes.size, uiState.notes.size),
+                            style = MaterialTheme.typography.bodySmall,
+                            maxLines = 2,
+                            color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.85f)
                         )
                     }
                 }
@@ -204,14 +243,14 @@ fun HomeScreen(
                 EditorialSectionHeader(
                     title = stringResource(R.string.home_section_recommended_books),
                     actionLabel = stringResource(R.string.action_browse_discover),
-                    onActionClick = onSearchClick
+                    onActionClick = onOpenLibraryCatalog
                 )
                 EmptyStateCard(
                     icon = Icons.Rounded.AutoAwesome,
                     title = stringResource(R.string.home_open_access_title),
-                    message = stringResource(R.string.home_open_access_msg),
-                    actionLabel = stringResource(R.string.action_browse_discover),
-                    onActionClick = onSearchClick,
+                    message = stringResource(R.string.home_open_access_msg_v3),
+                    actionLabel = stringResource(R.string.okl_title),
+                    onActionClick = onOpenLibraryCatalog,
                     compact = true,
                     modifier = Modifier.padding(horizontal = 20.dp)
                 )

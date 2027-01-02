@@ -13,19 +13,28 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.NavigateBefore
 import androidx.compose.material.icons.automirrored.rounded.NavigateNext
 import androidx.compose.material.icons.rounded.Contrast
+import androidx.compose.material.icons.rounded.EditNote
+import androidx.compose.material.icons.rounded.FormatQuote
+import androidx.compose.material.icons.rounded.Translate
+import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
@@ -59,9 +68,9 @@ import java.io.File
 import kotlin.math.roundToInt
 
 /**
- * Real offline PDF reader backed by Android's platform [PdfRenderer].
- * Supports local files and Storage Access Framework (`content://`) URIs, pinch-zoom/pan,
- * inverted dark-reading mode, page scrubbing, and reading progress persistence callbacks.
+ * Offline PDF reader backed by Android's platform [PdfRenderer].
+ * Note: Platform `PdfRenderer` on API < 35 renders raster bitmaps without a text-selection layer.
+ * Provides an honest page-anchored Quote / Note / Translate sheet rather than simulated selection.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -69,11 +78,15 @@ fun PdfReaderScreen(
     title: String,
     sourcePathOrUri: String,
     initialPageIndex: Int = 0,
+    onSavePageQuote: ((pageIndex: Int, text: String) -> Unit)? = null,
+    onSavePageNote: ((pageIndex: Int, passage: String, note: String) -> Unit)? = null,
+    onRequestTranslate: ((text: String) -> Unit)? = null,
     onProgressChanged: (pageIndex: Int, totalPages: Int) -> Unit,
     onBack: () -> Unit,
     previousLabel: String = "Prev",
     nextLabel: String = "Next",
     invertLabel: String = "Invert",
+    pageToolsLabel: String = "Page quotes & notes",
     pageLabelProvider: (current: Int, total: Int) -> String = { c, t -> "$c / $t" },
     errorLabel: String = "Unable to open PDF file"
 ) {
@@ -88,6 +101,10 @@ fun PdfReaderScreen(
     var isLoading by remember(sourcePathOrUri) { mutableStateOf(true) }
     var errorMessage by remember(sourcePathOrUri) { mutableStateOf<String?>(null) }
     var invertColors by remember { mutableStateOf(false) }
+
+    var showPageTools by remember { mutableStateOf(false) }
+    var passageText by remember { mutableStateOf("") }
+    var noteDraft by remember { mutableStateOf("") }
 
     var scale by remember { mutableFloatStateOf(1f) }
     var offsetX by remember { mutableFloatStateOf(0f) }
@@ -186,6 +203,11 @@ fun PdfReaderScreen(
                     }
                 },
                 actions = {
+                    if (onSavePageQuote != null || onSavePageNote != null || onRequestTranslate != null) {
+                        IconButton(onClick = { showPageTools = true }) {
+                            Icon(Icons.Rounded.EditNote, contentDescription = pageToolsLabel)
+                        }
+                    }
                     IconButton(onClick = { invertColors = !invertColors }) {
                         Icon(
                             Icons.Rounded.Contrast,
@@ -280,6 +302,91 @@ fun PdfReaderScreen(
                                 translationY = offsetY
                             )
                     )
+                }
+            }
+        }
+    }
+
+    if (showPageTools) {
+        ModalBottomSheet(onDismissRequest = { showPageTools = false }) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp)
+                    .padding(bottom = 28.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Text(
+                    text = "$pageToolsLabel · ${pageLabelProvider(currentPage + 1, pageCount.coerceAtLeast(1))}",
+                    style = MaterialTheme.typography.titleMedium
+                )
+                Text(
+                    text = "Android's PdfRenderer renders pages as bitmaps without a text-selection layer on API < 35. Type or paste a passage from this page to save a Quote, add a Note, or Translate.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                OutlinedTextField(
+                    value = passageText,
+                    onValueChange = { passageText = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    minLines = 2,
+                    label = { Text("Selected passage / quote") }
+                )
+                OutlinedTextField(
+                    value = noteDraft,
+                    onValueChange = { noteDraft = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    minLines = 2,
+                    label = { Text("Optional personal note") }
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    if (onSavePageQuote != null) {
+                        OutlinedButton(
+                            enabled = passageText.trim().isNotEmpty(),
+                            onClick = {
+                                onSavePageQuote(currentPage, passageText.trim())
+                                passageText = ""
+                                showPageTools = false
+                            },
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(Icons.Rounded.FormatQuote, contentDescription = null)
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("Quote", maxLines = 1)
+                        }
+                    }
+                    if (onRequestTranslate != null) {
+                        OutlinedButton(
+                            enabled = passageText.trim().isNotEmpty(),
+                            onClick = {
+                                val text = passageText.trim()
+                                showPageTools = false
+                                onRequestTranslate(text)
+                            },
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(Icons.Rounded.Translate, contentDescription = null)
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("Translate", maxLines = 1)
+                        }
+                    }
+                    if (onSavePageNote != null) {
+                        Button(
+                            enabled = noteDraft.trim().isNotEmpty(),
+                            onClick = {
+                                onSavePageNote(currentPage, passageText.trim(), noteDraft.trim())
+                                passageText = ""
+                                noteDraft = ""
+                                showPageTools = false
+                            },
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text("Note", maxLines = 1)
+                        }
+                    }
                 }
             }
         }

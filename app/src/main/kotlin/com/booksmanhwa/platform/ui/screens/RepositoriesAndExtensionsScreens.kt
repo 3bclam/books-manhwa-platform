@@ -641,10 +641,15 @@ fun ExtensionsScreen(
                     ) {
                         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             Row(
+                                modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Text(text = "Project Gutenberg (Gutendex)", style = MaterialTheme.typography.titleMedium)
+                                Text(
+                                    text = "Project Gutenberg (Gutendex)",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    modifier = Modifier.weight(1f)
+                                )
                                 StatusPill(label = stringResource(R.string.extension_builtin_badge))
                             }
                             Text(

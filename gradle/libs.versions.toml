@@ -19,6 +19,7 @@ okhttp = "5.3.0"
 tink = "1.24.0"
 jsoup = "1.24.1"
 coil = "3.3.0"
+mlkitTranslate = "17.0.3"
 
 room = "2.8.5"
 datastore = "1.2.1"
@@ -67,6 +68,7 @@ tink-android = { module = "com.google.crypto.tink:tink-android", version.ref = "
 jsoup = { module = "org.jsoup:jsoup", version.ref = "jsoup" }
 coil-compose = { module = "io.coil-kt.coil3:coil-compose", version.ref = "coil" }
 coil-network-okhttp = { module = "io.coil-kt.coil3:coil-network-okhttp", version.ref = "coil" }
+mlkit-translate = { module = "com.google.mlkit:translate", version.ref = "mlkitTranslate" }
 
 junit = { module = "junit:junit", version.ref = "junit" }
 robolectric = { module = "org.robolectric:robolectric", version.ref = "robolectric" }

@@ -16,9 +16,12 @@ import com.booksmanhwa.platform.core.model.ContentType
 import com.booksmanhwa.platform.core.model.DownloadItem
 import com.booksmanhwa.platform.core.model.DownloadStatus
 import com.booksmanhwa.platform.core.model.ExtensionRecord
+import com.booksmanhwa.platform.core.model.ReadingHistoryEntry
 import com.booksmanhwa.platform.core.model.RepositoryHealth
 import com.booksmanhwa.platform.core.model.RepositoryRecord
 import com.booksmanhwa.platform.core.model.RepositoryTier
+import com.booksmanhwa.platform.core.model.SavedNote
+import com.booksmanhwa.platform.core.model.SavedQuote
 import com.booksmanhwa.platform.core.model.SearchHistoryItem
 import com.booksmanhwa.platform.core.model.Series
 import com.booksmanhwa.platform.core.model.UnifiedLibraryItem
@@ -26,6 +29,8 @@ import com.booksmanhwa.platform.core.model.UserCollection
 import com.booksmanhwa.platform.database.BooksManhwaDatabase
 import com.booksmanhwa.platform.database.entity.CollectionEntity
 import com.booksmanhwa.platform.database.entity.ExtensionEntity
+import com.booksmanhwa.platform.database.entity.NoteEntity
+import com.booksmanhwa.platform.database.entity.QuoteEntity
 import com.booksmanhwa.platform.database.entity.ReadingProgressEntity
 import com.booksmanhwa.platform.database.entity.RepositoryEntity
 import com.booksmanhwa.platform.database.entity.SearchHistoryEntity
@@ -36,11 +41,19 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import java.security.MessageDigest
 import java.util.UUID
+
+sealed interface SaveQuoteResult {
+    data class Saved(val quote: SavedQuote) : SaveQuoteResult
+    data class Duplicate(val existing: SavedQuote) : SaveQuoteResult
+}
 
 interface LibraryRepository {
     fun observeLibraryItems(): Flow<List<UnifiedLibraryItem>>
+    fun observeReadingHistory(): Flow<List<ReadingHistoryEntry>>
     fun observeCollections(): Flow<List<UserCollection>>
     suspend fun createCollection(name: String): AppResult<Unit>
     suspend fun deleteCollection(collectionId: String)
@@ -57,6 +70,38 @@ interface LibraryRepository {
         percentComplete: Float
     )
     suspend fun getLatestProgressPercent(contentType: ContentType, itemId: String): Float
+
+    fun observeQuotes(): Flow<List<SavedQuote>>
+    fun observeQuotesForItem(itemId: String): Flow<List<SavedQuote>>
+    suspend fun addQuote(
+        contentType: ContentType,
+        itemId: String,
+        bookTitle: String,
+        author: String?,
+        chapterIndex: Int,
+        chapterTitle: String?,
+        locatorJson: String,
+        selectedText: String,
+        isRtl: Boolean
+    ): SaveQuoteResult
+    suspend fun deleteQuote(quoteId: String)
+
+    fun observeNotes(): Flow<List<SavedNote>>
+    fun observeNotesForItem(itemId: String): Flow<List<SavedNote>>
+    suspend fun addNote(
+        contentType: ContentType,
+        itemId: String,
+        bookTitle: String,
+        author: String?,
+        chapterIndex: Int,
+        chapterTitle: String?,
+        locatorJson: String,
+        selectedText: String,
+        noteText: String,
+        isRtl: Boolean
+    ): SavedNote
+    suspend fun updateNote(noteId: String, noteText: String)
+    suspend fun deleteNote(noteId: String)
 
     fun observeSearchHistory(limit: Int = 20): Flow<List<SearchHistoryItem>>
     suspend fun recordSearch(query: String, category: ContentType?)
@@ -89,6 +134,51 @@ interface LibraryRepository {
     suspend fun upsertExtension(record: ExtensionRecord, sha256: String?, localBundlePath: String?)
     suspend fun setExtensionEnabled(extensionId: String, enabled: Boolean)
     suspend fun deleteExtension(extensionId: String)
+}
+
+@Serializable
+data class HighlightsExportBundle(
+    val schemaVersion: Int = 1,
+    val exportedAtEpochMs: Long,
+    val quotes: List<SavedQuote>,
+    val notes: List<SavedNote>
+)
+
+object HighlightsExporter {
+    private val json = Json { prettyPrint = true }
+
+    fun toMarkdown(quotes: List<SavedQuote>, notes: List<SavedNote>): String = buildString {
+        appendLine("# Books & Manhwa — My Highlights")
+        appendLine()
+        if (quotes.isNotEmpty()) {
+            appendLine("## Quotes (${quotes.size})")
+            appendLine()
+            quotes.forEach { q ->
+                appendLine("> ${q.selectedText.replace("\n", "\n> ")}")
+                val ch = q.chapterTitle?.takeIf { it.isNotBlank() }?.let { " · $it" }.orEmpty()
+                val by = q.author?.takeIf { it.isNotBlank() }?.let { " — $it" }.orEmpty()
+                appendLine("— **${q.bookTitle}**$by$ch")
+                appendLine()
+            }
+        }
+        if (notes.isNotEmpty()) {
+            appendLine("## Notes (${notes.size})")
+            appendLine()
+            notes.forEach { n ->
+                if (n.selectedText.isNotBlank()) {
+                    appendLine("> ${n.selectedText.replace("\n", "\n> ")}")
+                }
+                appendLine("**Note:** ${n.noteText}")
+                val ch = n.chapterTitle?.takeIf { it.isNotBlank() }?.let { " · $it" }.orEmpty()
+                val by = n.author?.takeIf { it.isNotBlank() }?.let { " — $it" }.orEmpty()
+                appendLine("— **${n.bookTitle}**$by$ch")
+                appendLine()
+            }
+        }
+    }
+
+    fun toJson(quotes: List<SavedQuote>, notes: List<SavedNote>, exportedAtEpochMs: Long = System.currentTimeMillis()): String =
+        json.encodeToString(HighlightsExportBundle(exportedAtEpochMs = exportedAtEpochMs, quotes = quotes, notes = notes))
 }
 
 class RoomLibraryRepository(
@@ -143,6 +233,35 @@ class RoomLibraryRepository(
             }
 
             (bookItems + seriesItems).sortedByDescending { it.lastUpdatedEpochMs }
+        }
+    }
+
+    override fun observeReadingHistory(): Flow<List<ReadingHistoryEntry>> {
+        return combine(
+            db.readingProgressDao().observeLatestPerItem(),
+            db.bookDao().observeLibraryBooks(),
+            db.seriesDao().observeLibrarySeries()
+        ) { progressList, books, series ->
+            val booksById = books.associateBy { it.id }
+            val seriesById = series.associateBy { it.id }
+            progressList.mapNotNull { rp ->
+                val ct = ContentType.entries.firstOrNull { it.name == rp.contentType } ?: ContentType.BOOK
+                val b = booksById[rp.itemId]
+                val s = seriesById[rp.itemId]
+                val title = b?.title ?: s?.title ?: return@mapNotNull null
+                val creator = b?.author ?: s?.author ?: s?.artist
+                ReadingHistoryEntry(
+                    progressId = rp.progressId,
+                    contentType = ct,
+                    itemId = rp.itemId,
+                    title = title,
+                    creator = creator,
+                    percentComplete = rp.percentComplete,
+                    isCompleted = rp.isCompleted,
+                    locatorJson = rp.locatorJson,
+                    updatedAtEpochMs = rp.updatedAtEpochMs
+                )
+            }.sortedByDescending { it.updatedAtEpochMs }
         }
     }
 
@@ -242,6 +361,103 @@ class RoomLibraryRepository(
 
     override suspend fun getLatestProgressPercent(contentType: ContentType, itemId: String): Float =
         db.readingProgressDao().observeLatestForItem(contentType.name, itemId).first()?.percentComplete ?: 0f
+
+    override fun observeQuotes(): Flow<List<SavedQuote>> =
+        db.quoteDao().observeAll().map { list -> list.map { it.toDomain() } }
+
+    override fun observeQuotesForItem(itemId: String): Flow<List<SavedQuote>> =
+        db.quoteDao().observeForItem(itemId).map { list -> list.map { it.toDomain() } }
+
+    override suspend fun addQuote(
+        contentType: ContentType,
+        itemId: String,
+        bookTitle: String,
+        author: String?,
+        chapterIndex: Int,
+        chapterTitle: String?,
+        locatorJson: String,
+        selectedText: String,
+        isRtl: Boolean
+    ): SaveQuoteResult {
+        val trimmed = selectedText.trim()
+        val hash = computeQuoteHash(itemId, chapterIndex, trimmed)
+        return db.withTransaction {
+            val existing = db.quoteDao().findByHash(itemId, hash)
+            if (existing != null) {
+                return@withTransaction SaveQuoteResult.Duplicate(existing.toDomain())
+            }
+            val entity = QuoteEntity(
+                quoteId = "qt_${UUID.randomUUID()}",
+                contentType = contentType.name,
+                itemId = itemId,
+                bookTitle = bookTitle.trim().ifEmpty { "Untitled Book" },
+                author = author?.trim()?.takeIf { it.isNotEmpty() },
+                chapterIndex = chapterIndex.coerceAtLeast(0),
+                chapterTitle = chapterTitle?.trim()?.takeIf { it.isNotEmpty() },
+                locatorJson = locatorJson,
+                selectedText = trimmed,
+                normalizedHash = hash,
+                isRtl = isRtl,
+                createdAtEpochMs = clockMs()
+            )
+            val rowId = db.quoteDao().insertIgnore(entity)
+            if (rowId == -1L) {
+                val dup = db.quoteDao().findByHash(itemId, hash)
+                if (dup != null) return@withTransaction SaveQuoteResult.Duplicate(dup.toDomain())
+            }
+            SaveQuoteResult.Saved(entity.toDomain())
+        }
+    }
+
+    override suspend fun deleteQuote(quoteId: String) {
+        db.quoteDao().deleteById(quoteId)
+    }
+
+    override fun observeNotes(): Flow<List<SavedNote>> =
+        db.noteDao().observeAll().map { list -> list.map { it.toDomain() } }
+
+    override fun observeNotesForItem(itemId: String): Flow<List<SavedNote>> =
+        db.noteDao().observeForItem(itemId).map { list -> list.map { it.toDomain() } }
+
+    override suspend fun addNote(
+        contentType: ContentType,
+        itemId: String,
+        bookTitle: String,
+        author: String?,
+        chapterIndex: Int,
+        chapterTitle: String?,
+        locatorJson: String,
+        selectedText: String,
+        noteText: String,
+        isRtl: Boolean
+    ): SavedNote {
+        val now = clockMs()
+        val entity = NoteEntity(
+            noteId = "nt_${UUID.randomUUID()}",
+            contentType = contentType.name,
+            itemId = itemId,
+            bookTitle = bookTitle.trim().ifEmpty { "Untitled Book" },
+            author = author?.trim()?.takeIf { it.isNotEmpty() },
+            chapterIndex = chapterIndex.coerceAtLeast(0),
+            chapterTitle = chapterTitle?.trim()?.takeIf { it.isNotEmpty() },
+            locatorJson = locatorJson,
+            selectedText = selectedText.trim(),
+            noteText = noteText.trim(),
+            isRtl = isRtl,
+            createdAtEpochMs = now,
+            updatedAtEpochMs = now
+        )
+        db.noteDao().upsert(entity)
+        return entity.toDomain()
+    }
+
+    override suspend fun updateNote(noteId: String, noteText: String) {
+        db.noteDao().updateText(noteId, noteText.trim(), clockMs())
+    }
+
+    override suspend fun deleteNote(noteId: String) {
+        db.noteDao().deleteById(noteId)
+    }
 
     override fun observeSearchHistory(limit: Int): Flow<List<SearchHistoryItem>> =
         db.searchHistoryDao().observeRecent(limit).map { list -> list.map { it.toDomain() } }
@@ -492,5 +708,14 @@ class RoomLibraryRepository(
         UrlErrorCode.MISSING_HOST -> AppErrorCode.URL_MISSING_HOST
         UrlErrorCode.INVALID_PORT -> AppErrorCode.URL_INVALID_PORT
         UrlErrorCode.BLOCKED_HOST -> AppErrorCode.URL_BLOCKED_HOST
+    }
+
+    companion object {
+        fun computeQuoteHash(itemId: String, chapterIndex: Int, text: String): String {
+            val normalized = ArabicNormalizer.normalize(text).lowercase()
+            val input = "$itemId|$chapterIndex|$normalized".toByteArray(Charsets.UTF_8)
+            val digest = MessageDigest.getInstance("SHA-256").digest(input)
+            return digest.joinToString("") { "%02x".format(it) }
+        }
     }
 }
