@@ -234,4 +234,66 @@ class DigitalLibraryTest {
             server.close()
         }
     }
+
+    @Test
+    fun wikisourceHtmlStrippingDecodesNumericEntitiesAndPreservesBlockSpacing() = runTest {
+        val (server, executor) = loopbackExecutor()
+        try {
+            val service = DigitalLibraryService(
+                httpExecutor = executor,
+                endpoints = DigitalLibraryEndpoints(
+                    staticCatalogUrl = "https://127.0.0.1:${server.port}/catalog.json",
+                    allowLocalTestHosts = true
+                )
+            )
+            val cleaned = service.stripHtmlToPlainText(
+                "<p>&#8203;حي بن يقظان&#8203;</p><p>&#160;المؤلف&#160;ابن طفيل</p><div>حي بن يقظان</div><div>ابن طفيل</div><p>&amp;#8203;نص&nbsp;نظيف&#x200B;</p>"
+            )
+            assertFalse("Raw &#8203; leaked: $cleaned", cleaned.contains("8203"))
+            assertFalse("Raw &#160; leaked: $cleaned", cleaned.contains("160"))
+            assertFalse("Raw &nbsp; leaked: $cleaned", cleaned.contains("&nbsp;"))
+            assertFalse("Adjacent divs merged: $cleaned", cleaned.contains("يقظانابن"))
+            assertTrue(cleaned.contains("المؤلف ابن طفيل"))
+            assertTrue(cleaned.contains("حي بن يقظان\nابن طفيل"))
+            assertTrue(cleaned.contains("نص نظيف"))
+        } finally {
+            server.close()
+        }
+    }
+
+    @Test
+    fun arabicBrowseDisablesEnglishStandardEbooksFeed() = runTest {
+        val (server, executor) = loopbackExecutor()
+        try {
+            val base = "https://127.0.0.1:${server.port}"
+            val service = DigitalLibraryService(
+                httpExecutor = executor,
+                endpoints = DigitalLibraryEndpoints(
+                    staticCatalogUrl = "$base/catalog.json",
+                    standardEbooksFeedUrl = "$base/se-atom.xml",
+                    allowLocalTestHosts = true
+                )
+            )
+            server.dispatcher = object : Dispatcher() {
+                override fun dispatch(request: RecordedRequest): MockResponse {
+                    return when {
+                        request.target.startsWith("/catalog.json") -> MockResponse.Builder()
+                            .code(200)
+                            .body(
+                                """{"schemaVersion":1,"repositoryId":"org.booksmanhwa.open-knowledge","name":"Open Knowledge Library","description":"d","updatedAt":"2027-01-02T00:00:00Z","books":[{"bookId":"ws:test","title":"حي بن يقظان","authors":["ابن طفيل"],"languageTag":"ar","availability":"FULL_READABLE","license":"Public Domain","sourceProvider":"Arabic Wikisource","sourceUrl":"https://ar.wikisource.org/wiki/test","downloadUrl":"https://ws-export.wmcloud.org/?page=test&format=epub"}]}"""
+                            )
+                            .build()
+                        else -> MockResponse.Builder().code(200).body("<feed><entry><id>https://standardebooks.org/ebooks/jane-austen/emma</id><title>Emma</title></entry></feed>").build()
+                    }
+                }
+            }
+            val page = service.searchBooks("", languageFilter = "ar")
+            assertEquals(1, page.items.size)
+            assertEquals("ar", page.items.first().languageTag)
+            val seStatus = page.providerStatuses.first { it.providerId == "standardebooks" }
+            assertEquals(ProviderStatusState.DISABLED, seStatus.state)
+        } finally {
+            server.close()
+        }
+    }
 }

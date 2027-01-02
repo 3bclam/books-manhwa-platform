@@ -599,6 +599,33 @@ class AppViewModel(
                 val pageTitle = book.bookId.removePrefix("ws:")
                 service.fetchWikisourcePlainText(pageTitle).fold(
                     onSuccess = { text ->
+                        val existing = libraryRepository.getBookById(dbId)
+                        val now = System.currentTimeMillis()
+                        libraryRepository.upsertBook(
+                            Book(
+                                id = dbId,
+                                sourceId = DigitalLibraryConfig.REPOSITORY_ID,
+                                extensionId = null,
+                                externalId = book.bookId,
+                                title = book.title,
+                                normalizedTitle = ArabicNormalizer.normalize(book.title),
+                                author = book.authors.joinToString(", ").ifBlank { null },
+                                description = book.description,
+                                coverUrl = book.coverUrl,
+                                localCoverPath = null,
+                                languageTag = book.languageTag,
+                                genres = book.genres,
+                                publisher = book.publisher,
+                                publicationDate = book.publicationDate,
+                                isbn = book.isbn,
+                                availableFormats = listOfNotNull(edition?.bookFormat ?: book.primaryFormat),
+                                isInLibrary = existing?.isInLibrary ?: false,
+                                isFavorite = existing?.isFavorite ?: false,
+                                readingStatus = existing?.readingStatus ?: LibraryReadingStatus.READING,
+                                addedAtEpochMs = existing?.addedAtEpochMs ?: now,
+                                updatedAtEpochMs = now
+                            )
+                        )
                         localState.update {
                             it.copy(
                                 catalogDetailsState = it.catalogDetailsState.copy(isOpeningReader = false),

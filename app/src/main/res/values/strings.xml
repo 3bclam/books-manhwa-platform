@@ -250,12 +250,12 @@
     <string name="discover_tab_extensions">Extensions</string>
     <string name="discover_source_note_multi">Searches all enabled official and external extensions in parallel over HTTPS</string>
     <string name="okl_subtitle">Search public-domain books, Open Library, Arabic Wikisource, Archive.org &amp; legal commercial metadata</string>
-    <string name="okl_search_hint">Search books, authors, or ISBN (e.g. Atomic Habits)…</string>
+    <string name="okl_search_hint">Search title, author, or ISBN…</string>
     <string name="okl_try_atomic_habits">Try “Atomic Habits”</string>
     <string name="okl_empty_msg">No books matched your filter. Try searching a title, author, or ISBN.</string>
     <string name="okl_load_more">Load more</string>
-    <string name="home_okl_card_desc">Public-domain &amp; commercial book index</string>
-    <string name="home_highlights_counts">%1$d quotes · %2$d notes</string>
+    <string name="home_okl_card_desc">Public-domain &amp; open book index</string>
+    <string name="home_highlights_counts">%1$s · %2$s</string>
     <string name="home_open_access_msg_v3">Explore curated public-domain EPUBs, Arabic Wikisource, Open Library lending, and commercial book metadata with legal links.</string>
     <string name="avail_full_readable">Fully readable</string>
     <string name="avail_preview_only">Preview only</string>
@@ -297,6 +297,14 @@
         <item quantity="zero">No items</item>
         <item quantity="one">%1$d item</item>
         <item quantity="other">%1$d items</item>
+    </plurals>
+    <plurals name="highlights_quote_count">
+        <item quantity="one">%1$d quote</item>
+        <item quantity="other">%1$d quotes</item>
+    </plurals>
+    <plurals name="highlights_note_count">
+        <item quantity="one">%1$d note</item>
+        <item quantity="other">%1$d notes</item>
     </plurals>
     <plurals name="repo_count">
         <item quantity="zero">No repositories</item>

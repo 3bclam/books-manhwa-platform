@@ -695,16 +695,16 @@ fun ReaderTranslateBottomSheet(
                                 text = "Offline ${state.sourceLang.uppercase()} ↔ ${state.targetLang.uppercase()} model is not downloaded yet (~30 MB one-time download, free, no API key). Download it for private offline translation, or consent to send only this passage to MyMemory over HTTPS.",
                                 style = MaterialTheme.typography.bodySmall
                             )
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Button(onClick = onDownloadOfflineModel, modifier = Modifier.weight(1f)) {
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Button(onClick = onDownloadOfflineModel, modifier = Modifier.fillMaxWidth()) {
                                     Icon(Icons.Rounded.Download, contentDescription = null, modifier = Modifier.size(16.dp))
-                                    Spacer(modifier = Modifier.width(4.dp))
-                                    Text("Offline model", maxLines = 1)
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text("Download offline model (~30 MB)", maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 }
-                                OutlinedButton(onClick = onConsentOnlineTranslate, modifier = Modifier.weight(1f)) {
+                                OutlinedButton(onClick = onConsentOnlineTranslate, modifier = Modifier.fillMaxWidth()) {
                                     Icon(Icons.Rounded.Public, contentDescription = null, modifier = Modifier.size(16.dp))
-                                    Spacer(modifier = Modifier.width(4.dp))
-                                    Text("Allow online", maxLines = 1)
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text("Translate online (MyMemory)", maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 }
                             }
                         }

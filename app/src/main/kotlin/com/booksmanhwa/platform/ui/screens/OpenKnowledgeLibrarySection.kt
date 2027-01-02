@@ -112,7 +112,10 @@ fun OpenKnowledgeLibraryTab(
                     },
                     trailingIcon = {
                         if (state.query.isNotEmpty()) {
-                            IconButton(onClick = { onQueryChange("") }) {
+                            IconButton(onClick = {
+                                onQueryChange("")
+                                onSearch("")
+                            }) {
                                 Icon(Icons.Rounded.Close, contentDescription = stringResource(R.string.action_cancel))
                             }
                         }
@@ -218,7 +221,7 @@ fun OpenKnowledgeLibraryTab(
                     title = stringResource(R.string.okl_title),
                     message = errMsg.orEmpty(),
                     actionLabel = stringResource(R.string.action_retry),
-                    onActionClick = { onSearch(state.lastSubmittedQuery ?: state.query) },
+                    onActionClick = { onSearch(state.query) },
                     modifier = Modifier.padding(horizontal = 20.dp)
                 )
             }

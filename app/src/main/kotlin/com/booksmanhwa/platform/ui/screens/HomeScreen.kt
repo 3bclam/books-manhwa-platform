@@ -37,6 +37,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -140,8 +141,10 @@ fun HomeScreen(
                     Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Icon(Icons.Rounded.FormatQuote, contentDescription = null, tint = MaterialTheme.colorScheme.onSecondaryContainer)
                         Text(stringResource(R.string.highlights_title), style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        val quotesLabel = pluralStringResource(R.plurals.highlights_quote_count, uiState.quotes.size, uiState.quotes.size)
+                        val notesLabel = pluralStringResource(R.plurals.highlights_note_count, uiState.notes.size, uiState.notes.size)
                         Text(
-                            stringResource(R.string.home_highlights_counts, uiState.quotes.size, uiState.notes.size),
+                            stringResource(R.string.home_highlights_counts, quotesLabel, notesLabel),
                             style = MaterialTheme.typography.bodySmall,
                             maxLines = 2,
                             color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.85f)

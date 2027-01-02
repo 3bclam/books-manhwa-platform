@@ -133,7 +133,17 @@ class DigitalLibraryService(
             val curatedAll = fetchCuratedCatalog().getOrNull()?.books.orEmpty()
                 .filter { category == null || category in it.categories }
                 .filter { languageFilter == null || it.languageTag.startsWith(languageFilter, true) }
-            val seOutcome = fetchStandardEbooksNewReleases()
+            val seOutcome = if (languageFilter == null || languageFilter.startsWith("en", true)) {
+                val raw = fetchStandardEbooksNewReleases()
+                val filtered = raw.second.filter { category == null || category in it.categories }
+                Triple(raw.first.copy(resultCount = filtered.size), filtered, filtered.size)
+            } else {
+                Triple(
+                    ProviderQueryStatus("standardebooks", "Standard Ebooks (Atom)", ProviderStatusState.DISABLED, 0),
+                    emptyList(),
+                    0
+                )
+            }
             return@coroutineScope LibrarySearchPage(
                 items = CatalogSchemaValidator.deduplicate(curatedAll + seOutcome.second),
                 page = 1,
@@ -800,21 +810,44 @@ class DigitalLibraryService(
     private fun extractXmlTag(xml: String, tag: String): String? =
         Regex("<$tag(?:\\s[^>]*)?>([\\s\\S]*?)</$tag>").find(xml)?.groupValues?.get(1)
 
-    private fun decodeXmlEntities(s: String): String = s
-        .replace("&amp;", "&")
-        .replace("&lt;", "<")
-        .replace("&gt;", ">")
-        .replace("&quot;", "\"")
-        .replace("&#39;", "'")
+    internal fun decodeXmlEntities(s: String): String {
+        val numericDecoded = Regex("&#(x?[0-9a-fA-F]+);").replace(s) { m ->
+            val raw = m.groupValues[1]
+            val cp = if (raw.startsWith("x", ignoreCase = true)) {
+                raw.substring(1).toIntOrNull(16)
+            } else {
+                raw.toIntOrNull(10)
+            }
+            if (cp == null || cp <= 0) ""
+            else when (cp) {
+                0xA0 -> " "
+                0x200B, 0x200C, 0x200D, 0x2060, 0xFEFF -> ""
+                else -> runCatching { String(Character.toChars(cp)) }.getOrDefault("")
+            }
+        }
+        return numericDecoded
+            .replace("&nbsp;", " ", ignoreCase = true)
+            .replace("&amp;", "&")
+            .replace("&lt;", "<")
+            .replace("&gt;", ">")
+            .replace("&quot;", "\"")
+            .replace("&#39;", "'")
+            .replace("&apos;", "'")
+    }
 
-    private fun stripHtmlToPlainText(html: String): String {
+    internal fun stripHtmlToPlainText(html: String): String {
         val withoutScripts = html
             .replace(Regex("<(script|style)[^>]*>[\\s\\S]*?</\\1>", RegexOption.IGNORE_CASE), "")
-            .replace(Regex("<(br|/p|/div|/h[1-6]|/li)[^>]*>", RegexOption.IGNORE_CASE), "\n\n")
-            .replace(Regex("<[^>]+>"), "")
-        return decodeXmlEntities(withoutScripts)
-            .replace("&nbsp;", " ")
+            .replace(Regex("<!--([\\s\\S]*?)-->"), "")
+            .replace(Regex("<(br|/p|/div|/h[1-6]|/li|/tr|/dt|/dd|p|div|h[1-6]|li|tr|dt|dd)[^>]*>", RegexOption.IGNORE_CASE), "\n")
+            .replace(Regex("<(td|th)[^>]*>", RegexOption.IGNORE_CASE), " ")
+            .replace(Regex("<[^>]+>"), " ")
+        val decoded = decodeXmlEntities(decodeXmlEntities(withoutScripts))
+        return decoded
+            .replace('\u00A0', ' ')
+            .replace(Regex("[\\u200B-\\u200D\\u2060\\uFEFF]"), "")
             .replace(Regex("[ \\t]+"), " ")
+            .replace(Regex(" *\\n *"), "\n")
             .replace(Regex("\\n{3,}"), "\n\n")
             .trim()
     }

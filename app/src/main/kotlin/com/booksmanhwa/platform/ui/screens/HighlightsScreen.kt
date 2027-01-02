@@ -1,8 +1,10 @@
 package com.booksmanhwa.platform.ui.screens
 
+import android.app.Activity
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.ContextWrapper
 import android.content.Intent
 import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
@@ -125,7 +127,18 @@ fun HighlightsScreen(
             putExtra(Intent.EXTRA_SUBJECT, title)
             putExtra(Intent.EXTRA_TEXT, content)
         }
-        context.startActivity(Intent.createChooser(intent, title))
+        val chooser = Intent.createChooser(intent, title)
+        val activity = context.findActivity()
+        runCatching {
+            if (activity != null) {
+                activity.startActivity(chooser)
+            } else {
+                chooser.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                context.startActivity(chooser)
+            }
+        }.onFailure {
+            Toast.makeText(context, it.message ?: "Unable to open share sheet", Toast.LENGTH_SHORT).show()
+        }
     }
 
     val copyText: (String) -> Unit = { content ->
@@ -193,7 +206,7 @@ fun HighlightsScreen(
                         modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp),
                         singleLine = true,
                         leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
-                        placeholder = { Text(stringResource(R.string.highlights_search_hint)) }
+                        placeholder = { Text(stringResource(R.string.highlights_search_hint), maxLines = 1, overflow = TextOverflow.Ellipsis) }
                     )
                 }
 
@@ -324,6 +337,12 @@ fun HighlightsScreen(
     }
 }
 
+private tailrec fun Context.findActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findActivity()
+    else -> null
+}
+
 @Composable
 private fun QuoteCard(
     quote: SavedQuote,
@@ -349,7 +368,7 @@ private fun QuoteCard(
                 )
             }
             Text(
-                text = listOfNotNull(quote.bookTitle, quote.author, quote.chapterTitle, dateText).joinToString(" · "),
+                text = listOfNotNull(quote.bookTitle, quote.author, quote.chapterTitle, dateText).distinct().joinToString(" · "),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -411,7 +430,7 @@ private fun NoteCard(
             }
             Text(text = note.noteText, style = MaterialTheme.typography.bodyLarge)
             Text(
-                text = listOfNotNull(note.bookTitle, note.author, note.chapterTitle, dateText).joinToString(" · "),
+                text = listOfNotNull(note.bookTitle, note.author, note.chapterTitle, dateText).distinct().joinToString(" · "),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
