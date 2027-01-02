@@ -1,0 +1,86 @@
+﻿[
+    {
+        "olSubject":  "self-help",
+        "nameEn":  "Self-development",
+        "id":  "SELF_DEVELOPMENT",
+        "nameAr":  "تطوير الذات"
+    },
+    {
+        "olSubject":  "psychology",
+        "nameEn":  "Psychology",
+        "id":  "PSYCHOLOGY",
+        "nameAr":  "علم النفس"
+    },
+    {
+        "olSubject":  "philosophy",
+        "nameEn":  "Philosophy",
+        "id":  "PHILOSOPHY",
+        "nameAr":  "الفلسفة"
+    },
+    {
+        "olSubject":  "history",
+        "nameEn":  "History",
+        "id":  "HISTORY",
+        "nameAr":  "التاريخ"
+    },
+    {
+        "olSubject":  "literature",
+        "nameEn":  "Literature",
+        "id":  "LITERATURE",
+        "nameAr":  "الأدب"
+    },
+    {
+        "olSubject":  "religion",
+        "nameEn":  "Religion",
+        "id":  "RELIGION",
+        "nameAr":  "الدين"
+    },
+    {
+        "olSubject":  "science",
+        "nameEn":  "Science",
+        "id":  "SCIENCE",
+        "nameAr":  "العلوم"
+    },
+    {
+        "olSubject":  "business",
+        "nameEn":  "Business \u0026 Economics",
+        "id":  "BUSINESS_ECONOMICS",
+        "nameAr":  "الأعمال والاقتصاد"
+    },
+    {
+        "olSubject":  "education",
+        "nameEn":  "Education",
+        "id":  "EDUCATION",
+        "nameAr":  "التعليم"
+    },
+    {
+        "olSubject":  "fiction",
+        "nameEn":  "Fiction",
+        "id":  "FICTION",
+        "nameAr":  "الخيال"
+    },
+    {
+        "olSubject":  "arabic_fiction",
+        "nameEn":  "Arabic Novels",
+        "id":  "ARABIC_NOVELS",
+        "nameAr":  "روايات عربية"
+    },
+    {
+        "olSubject":  "classic_literature",
+        "nameEn":  "English Novels",
+        "id":  "ENGLISH_NOVELS",
+        "nameAr":  "روايات إنجليزية"
+    },
+    {
+        "olSubject":  "biography",
+        "nameEn":  "Biography",
+        "id":  "BIOGRAPHY",
+        "nameAr":  "السير والتراجم"
+    },
+    {
+        "olSubject":  "poetry",
+        "nameEn":  "Poetry",
+        "id":  "POETRY",
+        "nameAr":  "الشعر"
+    }
+]
