@@ -2,15 +2,15 @@
   "manifestVersion": 1,
   "id": "org.booksmanhwa.ext.ketabonline",
   "name": "جامع الكتب الإسلامية",
-  "description": "فهرسة وبحث في كتب جامع الكتب الإسلامية، مع فتح صفحة الكتاب الأصلية على الموقع. القراءة داخل التطبيق غير مفعّلة في هذا الإصدار.",
-  "versionName": "0.1.0",
-  "versionCode": 1,
+  "description": "بحث في فهرس جامع الكتب الإسلامية وقراءة ملفات PDF المتاحة داخل التطبيق، مع فتح صفحة الموقع الأصلية عند عدم توفر ملف PDF.",
+  "versionName": "0.2.0",
+  "versionCode": 2,
   "apiVersion": 1,
   "minAppVersionCode": 2,
   "runtimeType": "DECLARATIVE_PIPELINE",
   "entrypoint": "pipeline.json",
   "contentKinds": [
-    "BOOK_TEXT"
+    "BOOK_PDF"
   ],
   "languages": [
     "ar"
@@ -26,7 +26,8 @@
   "permissions": {
     "networkDomains": [
       "backend.ketabonline.com",
-      "ketabonline.com"
+      "ketabonline.com",
+      "s2.ketabonline.com"
     ],
     "capabilities": [
       "NETWORK_HTTPS"
