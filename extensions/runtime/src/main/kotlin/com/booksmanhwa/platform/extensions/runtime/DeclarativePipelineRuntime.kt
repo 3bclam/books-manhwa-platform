@@ -152,7 +152,8 @@ class DeclarativePipelineRuntime(
                         ?: return ExtensionResult.Failure(
                             ExtensionError(ExtensionErrorCode.PARSE_ERROR, "Expected JSON object from details endpoint")
                         )
-                    val item = mapJsonWorkItem(obj)
+                    val detailObject = (obj["data"] as? JsonObject) ?: obj
+                    val item = mapJsonWorkItem(detailObject)
                         ?: return ExtensionResult.Failure(
                             ExtensionError(ExtensionErrorCode.PARSE_ERROR, "Details JSON missing required id/title")
                         )
