@@ -411,4 +411,61 @@ class ExtensionsRuntimeTest {
             server.close()
         }
     }
+    @Test
+    fun jsonApiSupportsSourcePageHandoffAndWrappedDetailsPayload() = runTest {
+        val (server, executor, baseUrl) = testServer("mock.ketabonline.example")
+        try {
+            server.dispatcher = object : Dispatcher() {
+                override fun dispatch(request: RecordedRequest): MockResponse {
+                    val body = when (request.url.encodedPath) {
+                        "/books" -> """{"code":200,"data":[{"id":123,"title":"كتاب تجريبي","authors":[{"name":"مؤلف"}],"description":"وصف","lang":"ar"}],"links":{"next":"page-2"}}"""
+                        "/books/123" -> """{"code":200,"data":{"id":123,"title":"كتاب تجريبي","authors":[{"name":"مؤلف"}],"description":"وصف","lang":"ar"}}"""
+                        else -> return MockResponse.Builder().code(404).build()
+                    }
+                    return MockResponse.Builder()
+                        .code(200)
+                        .addHeader("Content-Type", "application/json")
+                        .body(body)
+                        .build()
+                }
+            }
+            val descriptor = BuiltInCatalog.gutendexDescriptor.copy(
+                id = "org.booksmanhwa.ext.ketabonline",
+                name = "KetabOnline",
+                supportedLanguages = setOf("ar"),
+                defaultReadingDirection = ReadingDirection.RTL,
+                permissions = ExtensionPermissions(
+                    networkDomains = setOf("mock.ketabonline.example"),
+                    capabilities = setOf(ExtensionCapability.NETWORK_HTTPS)
+                )
+            )
+            val spec = DeclarativePipelineSpec(
+                mode = DeclarativeMode.JSON_API,
+                searchUrlTemplate = "$baseUrl/books?q={query}&page={page}",
+                detailsUrlTemplate = "$baseUrl/books/{id}",
+                sourcePageUrlTemplate = "$baseUrl/ar/books/{id}",
+                defaultLanguageTag = "ar",
+                defaultReadingDirection = ReadingDirection.RTL,
+                jsonMapping = JsonFieldMapping(
+                    resultsArrayPath = "data",
+                    nextPageField = "links.next",
+                    creatorPath = "authors.0.name",
+                    summaryPath = "description",
+                    languagePath = "lang"
+                )
+            )
+            val runtime = DeclarativePipelineRuntime(descriptor, spec, HostCapabilityBroker(descriptor, executor))
+            val search = (runtime.search(SearchQuery("كتاب")) as ExtensionResult.Success).data
+            assertEquals(1, search.items.size)
+            assertEquals("$baseUrl/ar/books/123", search.items.single().sourcePageUrl)
+
+            val details = (runtime.getDetails("123") as ExtensionResult.Success).data
+            assertEquals("كتاب تجريبي", details.title)
+            assertEquals("$baseUrl/ar/books/123", details.sourcePageUrl)
+            assertTrue(details.chapters.isEmpty())
+        } finally {
+            server.close()
+        }
+    }
+
 }

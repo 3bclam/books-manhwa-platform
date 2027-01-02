@@ -82,6 +82,7 @@ data class DeclarativePipelineSpec(
     val defaultLanguageTag: String = "en",
     val epubExportUrlTemplate: String? = null,
     val assetBaseUrl: String? = null,
+    val sourcePageUrlTemplate: String? = null,
     val jsonMapping: JsonFieldMapping = JsonFieldMapping(),
     val htmlMapping: HtmlSelectorMapping? = null
 )
@@ -151,7 +152,8 @@ class DeclarativePipelineRuntime(
                         ?: return ExtensionResult.Failure(
                             ExtensionError(ExtensionErrorCode.PARSE_ERROR, "Expected JSON object from details endpoint")
                         )
-                    val item = mapJsonWorkItem(obj)
+                    val detailObject = (obj["data"] as? JsonObject) ?: obj
+                    val item = mapJsonWorkItem(detailObject)
                         ?: return ExtensionResult.Failure(
                             ExtensionError(ExtensionErrorCode.PARSE_ERROR, "Details JSON missing required id/title")
                         )
@@ -743,7 +745,7 @@ class DeclarativePipelineRuntime(
             downloadUrl = epubUrl ?: pdfUrl,
             readableHtmlUrl = htmlUrl,
             readableTextUrl = textUrl,
-            sourcePageUrl = htmlUrl ?: epubUrl ?: pdfUrl ?: textUrl
+            sourcePageUrl = sourcePageUrlFor(id) ?: htmlUrl ?: epubUrl ?: pdfUrl ?: textUrl
         )
     }
 
@@ -814,8 +816,14 @@ class DeclarativePipelineRuntime(
             genres = item.genres,
             availableFormats = item.availableFormats,
             chapters = chapters,
-            sourcePageUrl = item.sourcePageUrl ?: detailsUrl
+            sourcePageUrl = sourcePageUrlFor(item.externalId) ?: item.sourcePageUrl ?: detailsUrl
         )
+    }
+
+    private fun sourcePageUrlFor(id: String): String? {
+        val template = spec.sourcePageUrlTemplate ?: return null
+        val url = renderTemplate(template, mapOf("id" to encodePathSegment(id)))
+        return url.takeIf { it.startsWith("https://") && host.isUrlAllowed(it) }
     }
 
     private fun firstHttpsUrl(formatsObj: JsonObject?, keys: List<String>): String? {

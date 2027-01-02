@@ -1,0 +1,7 @@
+KetabOnline (جامع الكتب الإسلامية) is an independent third-party service. This extension is not affiliated with or endorsed by KetabOnline.
+
+The extension package contains only integration metadata and URL templates. It does not bundle, mirror, redistribute, or cache books, scans, or other site content. Search and metadata requests are on-demand. Opening a book hands off to its original KetabOnline page in the browser.
+
+The third-party ketab-online-sdk is not bundled or copied into this project. Its MIT license does not grant rights to KetabOnline book content.
+
+Before enabling in-app text extraction, PDF/EPUB downloads, or offline retention, obtain and review written authorization from the relevant rights holder/service operator.
