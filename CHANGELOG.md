@@ -10,39 +10,55 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Current Status Snapshot (2027-01-02)
 
-- **Active Phase:** Phase 1 — Foundation complete and merged into `main` (PR `#1`, commit `bdb955e` → merge `c13884f`, passing Android CI + Docs CI on `main`); PR `#2` docs alignment finalized for merge.
-- **Phase 2:** Planning only (`docs/PHASE_2_IMPLEMENTATION_PLAN.md`); **not implemented** until owner and ChatGPT approve the plan.
+- **Version:** `v0.2.0-beta1` (`versionCode = 2`), `main` at **`4a275f19f63cd7ae469125190f9a0206e76488da`** (PRs `#1`–`#8` merged; post-merge Android CI `53288283157` and Docs CI `53288283071` passing).
+- **Automated Verification (PR `#8` CI `53287862328`):** **`75/75` unit tests passed** (`0` failures, `0` errors, `0` skipped) · `:app:lintDebug` **`0` errors** (`41` warnings).
+- **Physical Device Verification:** Tested live on **Samsung Galaxy A13 (`SM_A135F`, Android 14 / API 34)** across PR `#7` and PR `#8` debug APKs (Home EN/AR RTL, Library, live Gutendex search + covers, Details, Room shelf persistence, live WorkManager EPUB download to `Completed` without restart, and cleaned offline EPUB reading).
+- **Still Unverified On-Device / Pending:** SAF `.pdf`/`.cbz` local import picker, live Arabic EPUB & online HTML reading, live external signed repository TOFU sync, storage-card auto-refresh on completion, optional QuickJS spike (`ADR-003`), low-RAM PSS profiling, `:sync`, and Compose instrumented UI tests.
 - **GitHub Repository:** `https://github.com/3bclam/books-manhwa-platform` — **`PUBLIC`** (`isPrivate: false`, explicitly confirmed by Project Owner on 2027-01-01).
-- **Not Yet Implemented:** Online search execution, WorkManager download scheduling/cancellation, repository manifest fetching/Ed25519 verification, extension install/execution, reader engines, Room SQLite DAO/migration tests, and emulator/device smoke tests.
 
-### Added / Changed — Phase 1 Independent Review Alignment (Branch `docs/phase-1-review-and-phase-2-plan`) — 2026-12-30
+### Fixed — Live Device Findings: Room Singleton, Details Editions & EPUB Parsing (PR `#8`, Merge `4a275f1`) — 2027-01-02
 
-- Aligned `README.md`, `docs/AI_HANDOFF.md`, `CHANGELOG.md`, and `docs/TESTING_STRATEGY.md` to report identical Phase 1 status, CI results, and functional limitations.
-- Added `docs/audits/PHASE_1_AUDIT_REPORT.md` recording ChatGPT independent review findings, PR `#1` verification, and tracked limitations.
-- Added `docs/PHASE_2_IMPLEMENTATION_PLAN.md` detailing Workstreams A–F (secure HTTP/SSRF core, manifest/signature verification, official & external repo management, Extension API & permission model, sandboxed runtime/broker, and security tests) plus unresolved architectural decisions. No Phase 2 code implemented.
+- Made `BooksManhwaDatabase.create(context)` a thread-safe `@Volatile` double-checked singleton so `AppContainer` UI observers and `DownloadWorker` share one Room `InvalidationTracker`, enabling live `Downloads` updates (`Queued` → `Completed`) without app relaunch.
+- Stacked edition title/format cleanly above a right-aligned `FlowRow` of `Read` / `Download` buttons in `DetailsScreen.kt` and replaced raw `ONLINE_TEXT` enum text with localized labels.
+- Fixed `EpubBookParser.kt` to pass `parsedHtml.body().html()` instead of full XHTML to `HtmlSanitizer.toPlainText(...)` (skipping SVG-only cover pages and stopping `<head><title>` text from leaking into chapter bodies) and normalized multi-line chapter headings.
+- Added unit tests `createReturnsSharedProcessSingletonInstance` (`BooksManhwaDatabaseTest`) and `skipsSvgCoverAndDoesNotLeakHeadTitleOrNewlines` (`EpubBookParserTest`).
 
-### Fixed / Added — Phase 1 Audit Fixes (PR `#1`, Branch `audit/phase-1-fixes`, Commit `0278d60`) — 2026-12-30
+### Fixed — Device Smoke Crash & Gutendex Timeout (PR `#7`, Merge `f28ed03`) — 2027-01-02
 
-- Added real Android CI workflow `.github/workflows/android-ci.yml` using preinstalled `sdkmanager` (after `android-actions/setup-android@v3` failed looking for deprecated `tools` package) running unit tests across all active modules, `:app:assembleDebug`, and `:app:lintDebug`.
-- Verified PR `#1` CI checks on GitHub Actions: `android-build-test-lint` (`52771607630`, `pass` in `4m 49s`) and `validate-docs-and-schemas` (`52771607845`, `pass` in `14s`).
-- Fixed `InputValidators.isBlockedLiteralHost` bug where public DNS hostnames starting with `fc`/`fd` were falsely rejected as IPv6 ULAs; added IPv4-mapped IPv6 (`::ffff:...`) private address blocking.
-- Strengthened JVM unit tests from `12` to `25` (`AppViewModelTest`, expanded `EntityMappersTest`, `CoreCommonTest`, `ContentIdentityTest`), all passing locally (`25/25`, `0` failures, `0` errors).
-- Reconciled `docs/AI_HANDOFF.md` with verified live repository state, commit SHAs, and CI separation.
+- Provided `LocalActivityResultRegistryOwner` and `LocalOnBackPressedDispatcherOwner` in `MainActivity.kt`, fixing the `IllegalStateException` crash when opening `Library`.
+- Added trailing slashes to Gutendex URL templates (`https://gutendex.com/books/?search=...` and `/books/{id}/`), eliminating `>25s` timeouts (`248–740 ms` live `200 OK`).
+- Opened cached `SearchResultItem` instantly inside `DetailsScreen` while syncing Room library/favorite state asynchronously.
+- Polished search placeholder, Repositories button label, `Try “pride”` sample button, search-history chip alignment (`48dp` delete touch target), Downloads chip spacing, and `android:enableOnBackInvokedCallback="true"`.
 
-### Added — Phase 1 (Foundation, on `main` at `5b0e842`) — 2026-12-30
+### Added — Full App Integration (PR `#6`, Merge `8af743e`) — 2027-01-02
 
-- Bootstrapped Gradle Kotlin DSL (`settings.gradle.kts`, `build.gradle.kts`, `gradle.properties`, `gradle/libs.versions.toml`) and **Gradle `9.5.0` Wrapper**.
-- Pinned `AGP 9.1.1` (built-in Kotlin), `Kotlin 2.4.20`, `KSP 2.3.6`, `compose-bom:2025.12.00` (`compileSdk = 36`), `Room 2.8.5`, `DataStore 1.2.1`, `WorkManager 2.12.0` (dependency only; no workers implemented yet), `Navigation Compose 2.9.6`, `Coroutines 1.10.2`, `Kotlinx Serialization 1.11.0` (`ADR-013`).
-- Implemented `:core:model`, `:core:common`, `:core:designsystem`, `:database` (`11` Room tables exported to `database/schemas/com.booksmanhwa.platform.database.BooksManhwaDatabase/1.json`, DataStore settings), and `:app` shell (`Home`, `Discover`, `Library`, `Downloads`, `Settings`, `Repositories`, `Extensions` UI, EN/AR RTL/LTR resources, Warm Light/Obsidian Dark/AMOLED themes).
-- Updated `docs/DECISIONS.md` (`ADR-008`–`ADR-010`, `ADR-013`), `docs/DATABASE_SCHEMA.md`, `docs/UI_UX_SPEC.md`, and module READMEs.
+- Pinned `okhttp = "5.3.0"` and `coil = "3.3.0"` for `compileSdk = 36` (`platforms;android-37` unavailable on CI runner).
+- Added `INTERNET` and `ACCESS_NETWORK_STATE` (`usesCleartextTraffic="false"`), SSRF-safe Coil 3 `SingletonImageLoader.Factory`, `AppContainer` wiring, `DetailsScreen`, live Gutendex search/filters in `Discover`, SAF local `.epub`/`.pdf`/`.cbz` import in `Library`, real cancel/retry/delete/Open Offline in `Downloads`, Ed25519 Verify & Sync + TOFU dialog in `Repositories`, built-in Gutendex toggle in `Extensions`, and `ReaderRoute` navigation (`v0.2.0-beta1`, `versionCode = 2`).
 
-### Added — Phase 0 (Initialization & Architecture, on `main` at `5b0e842`) — 2026-12-30
+### Added — WorkManager Downloads, Room Migration 1→2 & Readers (PR `#5`, Merge `d0f419d`) — 2027-01-01
 
-- Created workspace structure, module charters, root governance files (`README.md`, `LICENSE` provisional Apache-2.0, `CONTRIBUTING.md`, `CHANGELOG.md`, `.gitignore`, `.gitattributes`), `docs/*.md` specification suite, `official-repository/schemas/*.json`, `.github/ISSUE_TEMPLATE/`, `.github/pull_request_template.md`, and `.github/workflows/docs-and-schema-check.yml`.
+- Added `BoundedRedirectExecutor.executeToSink(...)` in `:core:network`.
+- Added non-destructive Room `MIGRATION_1_2` on `downloads` (`sourceUrl`, `expectedSha256`, `mimeType`, `allowedDomainsCsv`, `suggestedFileName`) with `Migration1To2Test`.
+- Added `:downloads` (`DownloadWorker` + `WorkManagerDownloadScheduler`), `:reader-pdf` (Android `PdfRenderer`), `:reader-comics` (Coil 3 + `CbzArchiveLoader`), and `:reader-epub` (pure-Kotlin EPUB 2/3 parser + Compose reader).
 
-### Pending / Open Decisions
+### Added — Security, Extension API/Runtime & Repository Sync (PR `#4`, Merge `605d756`) — 2027-01-01
 
-- PR `#1` (`audit/phase-1-fixes`) merged into `main` (`c13884f`, 2026-12-31). PR `#2` (`docs/phase-1-review-and-phase-2-plan`) updated for post-merge accuracy and CI verified green prior to merge (`2027-01-02`).
-- Repository visibility (`GOV-01`): confirmed **`PUBLIC`** by Project Owner (`2027-01-01`).
-- Owner + ChatGPT approval of [Phase 2 Technical Implementation Plan](docs/PHASE_2_IMPLEMENTATION_PLAN.md) before writing Phase 2 code.
-- Open ADRs: `ADR-003`, `ADR-004`, `ADR-006`, `ADR-009`, `ADR-010`, `ADR-011`, `ADR-012` (see `docs/DECISIONS.md` and `docs/PHASE_2_IMPLEMENTATION_PLAN.md`).
+- Added `:core:security` (RFC 8785 JCS, Tink `1.24.0` Ed25519, `StreamingSha256Digest`, `SafeArchiveExtractor`, `ManifestSchemaValidator`, Jsoup `1.24.1` `HtmlSanitizer`).
+- Added `:extensions:api` (`AUTH_USER_COOKIE` deferred and removed from JSON schemas), `:extensions:runtime` (`HostCapabilityBroker`, `DeclarativePipelineRuntime`, built-in Gutendex descriptor), and `:repository` (`RepositorySyncService`).
+- Added `app-debug-apk` artifact upload in `.github/workflows/android-ci.yml`.
+
+### Added — Hardened `:core:network` Module (PR `#3`, Merge `3bbc3ad`) — 2027-01-01
+
+- Added `IanaIpAddressPolicy`, `SafeHttpClientFactory` (no cookies/authenticators), and `BoundedRedirectExecutor` (manual redirects with origin-change header stripping).
+
+### Added / Changed — Phase 1 Independent Review Alignment (PR `#2`, Merge `1ff686e`) — 2027-01-01
+
+- Aligned Phase 1 docs, added `docs/audits/PHASE_1_AUDIT_REPORT.md` and `docs/PHASE_2_IMPLEMENTATION_PLAN.md`.
+
+### Fixed / Added — Phase 1 Audit Fixes (PR `#1`, Merge `c13884f`) — 2026-12-31
+
+- Added `.github/workflows/android-ci.yml`, fixed `InputValidators` `fc*`/`fd*` DNS bug and IPv6 global reachability checks, upgraded JVM unit tests (`25/25`), and fixed Room DAO tie-breaking and dialog submission guards.
+
+### Added — Phase 0 & Phase 1 Foundation (`5b0e842`) — 2026-12-30
+
+- Initialized repository structure, docs suite, JSON schemas, Gradle `9.5.0` wrapper, `:core:model`, `:core:common`, `:core:designsystem`, `:database` v1 (`11` tables), and `:app` shell.
