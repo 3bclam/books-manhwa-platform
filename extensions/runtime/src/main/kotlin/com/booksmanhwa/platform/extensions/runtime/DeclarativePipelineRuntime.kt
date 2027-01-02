@@ -452,7 +452,7 @@ object BuiltInCatalog {
 
     val gutendexSpec = DeclarativePipelineSpec(
         mode = DeclarativeMode.JSON_API,
-        searchUrlTemplate = "https://gutendex.com/books?search={query}&page={page}",
+        searchUrlTemplate = "https://gutendex.com/books/?search={query}&page={page}",
         detailsUrlTemplate = "https://gutendex.com/books/{id}",
         contentType = ContentType.BOOK,
         defaultReadingDirection = ReadingDirection.LTR,

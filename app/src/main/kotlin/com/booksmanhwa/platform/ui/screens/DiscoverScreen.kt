@@ -104,7 +104,13 @@ fun DiscoverScreen(
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true,
                     shape = MaterialTheme.shapes.large,
-                    placeholder = { Text(stringResource(R.string.discover_search_placeholder)) },
+                    placeholder = {
+                        Text(
+                            text = stringResource(R.string.discover_search_placeholder),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    },
                     leadingIcon = {
                         IconButton(onClick = { onSubmitSearch(null) }) {
                             Icon(
@@ -229,18 +235,29 @@ fun DiscoverScreen(
                         verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
                         uiState.searchHistory.take(10).forEach { entry ->
-                            InputChip(
-                                selected = false,
-                                onClick = { onSubmitSearch(entry.query) },
-                                label = { Text(entry.query) },
-                                leadingIcon = {
+                            Surface(
+                                shape = MaterialTheme.shapes.small,
+                                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier
+                                        .clickable { onSubmitSearch(entry.query) }
+                                        .padding(start = 12.dp)
+                                ) {
                                     Icon(
                                         Icons.Rounded.History,
                                         contentDescription = null,
-                                        modifier = Modifier.size(16.dp)
+                                        modifier = Modifier.size(16.dp),
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
-                                },
-                                trailingIcon = {
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(
+                                        text = entry.query,
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
                                     IconButton(
                                         onClick = { onDeleteHistory(entry.id) },
                                         modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp)
@@ -252,7 +269,7 @@ fun DiscoverScreen(
                                         )
                                     }
                                 }
-                            )
+                            }
                         }
                     }
                 }
@@ -352,7 +369,11 @@ fun DiscoverScreen(
                                 onClick = onOpenRepositories,
                                 modifier = Modifier.weight(1f)
                             ) {
-                                Text(stringResource(R.string.action_open_repositories), maxLines = 1)
+                                Text(
+                                    text = stringResource(R.string.discover_repositories_short),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
                             }
                         }
                     }

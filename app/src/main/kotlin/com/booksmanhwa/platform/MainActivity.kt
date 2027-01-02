@@ -8,6 +8,8 @@ import android.os.Bundle
 import android.os.LocaleList
 import android.view.View
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.LocalActivityResultRegistryOwner
+import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.CompositionLocalProvider
@@ -81,10 +83,15 @@ class MainActivity : ComponentActivity() {
                 ThemeMode.AMOLED -> VisualThemeSelection.AMOLED
             }
 
+            // Overriding LocalContext with createConfigurationContext strips the ComponentActivity
+            // wrapper, so explicitly preserve ActivityResultRegistryOwner & OnBackPressedDispatcherOwner
+            // for rememberLauncherForActivityResult (e.g. Library local document import).
             CompositionLocalProvider(
                 LocalContext provides localizedContextAndConfig.first,
                 LocalConfiguration provides localizedContextAndConfig.second,
-                LocalLayoutDirection provides layoutDirection
+                LocalLayoutDirection provides layoutDirection,
+                LocalActivityResultRegistryOwner provides this@MainActivity,
+                LocalOnBackPressedDispatcherOwner provides this@MainActivity
             ) {
                 BooksManhwaTheme(
                     themeSelection = visualTheme,

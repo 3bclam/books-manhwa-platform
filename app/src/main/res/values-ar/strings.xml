@@ -77,6 +77,7 @@
     <string name="discover_ready_title">جاهز للبحث</string>
     <string name="discover_ready_msg">اكتب اسم كتاب أو مؤلف بالأعلى للبحث المباشر عبر HTTPS في Gutendex.</string>
     <string name="discover_try_sample">جرّب «adventure»</string>
+    <string name="discover_repositories_short">المستودعات</string>
     <string name="discover_filters_title">عوامل التصفية النشطة</string>
     <string name="discover_no_sources">لا توجد مصادر مثبتة</string>
     <string name="discover_no_genres">تظهر التصنيفات من المصادر المتصلة</string>
