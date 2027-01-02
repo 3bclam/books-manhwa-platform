@@ -55,6 +55,7 @@ data class JsonFieldMapping(
     val genresPath: String? = "subjects",
     val formatsMapPath: String? = "formats",
     val coverUrlPath: String? = null,
+    val pdfUrlPath: String? = null,
     val epubMimeKeys: List<String> = listOf("application/epub+zip"),
     val pdfMimeKeys: List<String> = listOf("application/pdf"),
     val htmlMimeKeys: List<String> = listOf("text/html", "text/html; charset=utf-8"),
@@ -721,6 +722,7 @@ class DeclarativePipelineRuntime(
         val formatsObj = m.formatsMapPath?.let { resolvePath(obj, it) as? JsonObject }
         val epubUrl = firstHttpsUrl(formatsObj, m.epubMimeKeys)
         val pdfUrl = firstHttpsUrl(formatsObj, m.pdfMimeKeys)
+            ?: m.pdfUrlPath?.let { path -> extractString(obj, path)?.takeIf { it.startsWith("https://", ignoreCase = true) } }
         val htmlUrl = firstHttpsUrl(formatsObj, m.htmlMimeKeys)
         val textUrl = firstHttpsUrl(formatsObj, m.textMimeKeys)
         val coverUrl = m.coverUrlPath?.let { extractString(obj, it)?.takeIf { u -> u.startsWith("https://") } }
