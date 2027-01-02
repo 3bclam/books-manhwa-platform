@@ -1,0 +1,19 @@
+{
+  "mode": "JSON_API",
+  "searchUrlTemplate": "https://backend.ketabonline.com/api/v2/books?q={query}&page={page}&limit=20",
+  "detailsUrlTemplate": "https://backend.ketabonline.com/api/v2/books/{id}",
+  "sourcePageUrlTemplate": "https://ketabonline.com/ar/books/{id}",
+  "contentType": "BOOK",
+  "defaultReadingDirection": "RTL",
+  "defaultLanguageTag": "ar",
+  "jsonMapping": {
+    "resultsArrayPath": "data",
+    "nextPageField": "links.next",
+    "idPath": "id",
+    "titlePath": "title",
+    "creatorPath": "authors.0.name",
+    "summaryPath": "description",
+    "languagePath": "lang",
+    "coverUrlPath": "image_url"
+  }
+}
