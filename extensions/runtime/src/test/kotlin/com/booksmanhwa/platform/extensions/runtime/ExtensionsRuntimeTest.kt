@@ -418,8 +418,8 @@ class ExtensionsRuntimeTest {
             server.dispatcher = object : Dispatcher() {
                 override fun dispatch(request: RecordedRequest): MockResponse {
                     val body = when (request.url.encodedPath) {
-                        "/books" -> """{"code":200,"data":[{"id":123,"title":"كتاب تجريبي","authors":[{"name":"مؤلف"}],"description":"وصف","lang":"ar"}],"links":{"next":"page-2"}}"""
-                        "/books/123" -> """{"code":200,"data":{"id":123,"title":"كتاب تجريبي","authors":[{"name":"مؤلف"}],"description":"وصف","lang":"ar"}}"""
+                        "/books" -> """{"code":200,"data":[{"id":123,"title":"كتاب تجريبي","authors":[{"name":"مؤلف"}],"description":"وصف","lang":"ar","files":{"pdf":{"url":"$baseUrl/files/123.pdf"}}}],"links":{"next":"page-2"}}"""
+                        "/books/123" -> """{"code":200,"data":{"id":123,"title":"كتاب تجريبي","authors":[{"name":"مؤلف"}],"description":"وصف","lang":"ar","files":{"pdf":{"url":"$baseUrl/files/123.pdf"}}}}"""
                         else -> return MockResponse.Builder().code(404).build()
                     }
                     return MockResponse.Builder()
@@ -451,18 +451,24 @@ class ExtensionsRuntimeTest {
                     nextPageField = "links.next",
                     creatorPath = "authors.0.name",
                     summaryPath = "description",
-                    languagePath = "lang"
+                    languagePath = "lang",
+                    pdfUrlPath = "files.pdf.url"
                 )
             )
             val runtime = DeclarativePipelineRuntime(descriptor, spec, HostCapabilityBroker(descriptor, executor))
             val search = (runtime.search(SearchQuery("كتاب")) as ExtensionResult.Success).data
             assertEquals(1, search.items.size)
             assertEquals("$baseUrl/ar/books/123", search.items.single().sourcePageUrl)
+            assertTrue(BookFormat.PDF in search.items.single().availableFormats)
+            assertEquals("$baseUrl/files/123.pdf", search.items.single().downloadUrl)
 
             val details = (runtime.getDetails("123") as ExtensionResult.Success).data
             assertEquals("كتاب تجريبي", details.title)
             assertEquals("$baseUrl/ar/books/123", details.sourcePageUrl)
-            assertTrue(details.chapters.isEmpty())
+            assertEquals(BookFormat.PDF, details.chapters.single().format)
+            val payload = runtime.getChapterPayload("123", "pdf")
+            assertTrue(payload is ExtensionResult.Success)
+            assertTrue((payload as ExtensionResult.Success).data is ChapterPayload.BinaryAssetDescriptor)
         } finally {
             server.close()
         }
