@@ -93,8 +93,10 @@ object EpubBookParser {
             val chapterBytes = lowerIndex[resolved.lowercase()]?.let { files[it] } ?: return@forEachIndexed
             val rawHtml = String(chapterBytes, StandardCharsets.UTF_8)
             val parsedHtml = Jsoup.parse(rawHtml)
-            val heading = parsedHtml.selectFirst("h1, h2, title")?.text()?.trim()?.takeIf { it.isNotEmpty() }
-            val text = HtmlSanitizer.toPlainText(rawHtml)
+            val rawHeading = parsedHtml.body().selectFirst("h1, h2")?.text()
+                ?: parsedHtml.head().selectFirst("title")?.text()
+            val heading = rawHeading?.replace(Regex("\\s+"), " ")?.trim()?.takeIf { it.isNotEmpty() }
+            val text = HtmlSanitizer.toPlainText(parsedHtml.body().html())
             if (text.isBlank()) return@forEachIndexed
             val chapterDir = parsedHtml.selectFirst("html, body")?.attr("dir")?.lowercase()
             val isRtl = when (chapterDir) {

@@ -15,6 +15,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -255,6 +256,14 @@ class BooksManhwaDatabaseTest {
         assertEquals("الكتب", entries.first().query)
         assertEquals("MANHWA", entries.first().categoryFilter)
         assertEquals(2_000L, entries.first().searchedAtEpochMs)
+    }
+
+    @Test
+    fun createReturnsSharedProcessSingletonInstance() {
+        val context = RuntimeEnvironment.getApplication()
+        val first = BooksManhwaDatabase.create(context)
+        val second = BooksManhwaDatabase.create(context)
+        assertSame(first, second)
     }
 
     private fun progress(
