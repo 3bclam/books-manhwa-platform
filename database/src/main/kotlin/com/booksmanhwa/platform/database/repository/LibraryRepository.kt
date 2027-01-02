@@ -145,7 +145,7 @@ data class HighlightsExportBundle(
 )
 
 object HighlightsExporter {
-    private val json = Json { prettyPrint = true }
+    private val json = Json { prettyPrint = true; encodeDefaults = true }
 
     fun toMarkdown(quotes: List<SavedQuote>, notes: List<SavedNote>): String = buildString {
         appendLine("# Books & Manhwa — My Highlights")
