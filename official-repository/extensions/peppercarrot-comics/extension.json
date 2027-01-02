@@ -1,0 +1,30 @@
+{
+  "manifestVersion": 1,
+  "id": "org.booksmanhwa.ext.peppercarrot_comics",
+  "name": "Pepper&Carrot (CC-BY 4.0 Webcomic)",
+  "description": "Open-source illustrated webcomic by David Revoy (CC-BY 4.0) with 39 English and 8 Arabic RTL episodes, covers, and vertical/paged reading.",
+  "versionName": "1.0.0",
+  "versionCode": 1,
+  "apiVersion": 1,
+  "minAppVersionCode": 2,
+  "runtimeType": "DECLARATIVE_PIPELINE",
+  "entrypoint": "pipeline.json",
+  "contentKinds": ["MANHWA", "MANGA"],
+  "languages": ["en", "ar"],
+  "supportsSearch": true,
+  "supportsCatalogFeeds": false,
+  "supportsLatest": false,
+  "defaultReadingDirection": "VERTICAL_STRIP",
+  "rateLimit": {
+    "maxRequestsPerMinute": 30,
+    "maxConcurrentRequests": 2
+  },
+  "permissions": {
+    "networkDomains": ["www.peppercarrot.com"],
+    "capabilities": ["NETWORK_HTTPS"]
+  },
+  "author": {
+    "name": "Books & Manhwa Platform",
+    "url": "https://github.com/3bclam/books-manhwa-platform"
+  }
+}

@@ -346,6 +346,7 @@ fun BooksManhwaAppRoot(
                             pendingTrustPrompt = uiState.pendingTrustPrompt,
                             syncingRepoId = uiState.syncingRepoId,
                             onBack = { navController.popBackStack() },
+                            onAddOfficialRepository = viewModel::addOfficialRepository,
                             onAddRepository = viewModel::addExternalRepository,
                             onSyncRepository = viewModel::syncRepository,
                             onConfirmTrust = viewModel::confirmTrustPendingRepository,
@@ -357,9 +358,15 @@ fun BooksManhwaAppRoot(
                     composable<ExtensionsRoute> {
                         ExtensionsScreen(
                             extensions = uiState.extensions,
+                            discoveredExtensions = uiState.discoveredExtensions,
+                            installingExtensionId = uiState.installingExtensionId,
+                            actionError = uiState.extensionActionError,
+                            onDismissError = viewModel::clearExtensionActionError,
                             builtInGutendexEnabled = uiState.builtInGutendexEnabled,
                             onToggleBuiltInGutendex = viewModel::setBuiltInGutendexEnabled,
                             onBack = { navController.popBackStack() },
+                            onInstallExtension = viewModel::installExtension,
+                            onUninstallExtension = viewModel::uninstallExtension,
                             onToggleEnabled = viewModel::setExtensionEnabled,
                             onOpenRepositories = { navController.navigate(RepositoriesRoute) }
                         )
@@ -425,7 +432,8 @@ fun BooksManhwaAppRoot(
                             is ReaderLaunchSpec.Comic -> ComicReaderScreen(
                                 title = spec.title,
                                 sourcePathOrUri = spec.sourcePathOrUri,
-                                defaultDirection = uiState.settings.defaultComicDirection,
+                                remotePageUrls = spec.remotePageUrls,
+                                defaultDirection = if (spec.remotePageUrls.isNotEmpty()) spec.defaultDirection else uiState.settings.defaultComicDirection,
                                 initialPageIndex = spec.initialPageIndex,
                                 onProgressChanged = { page, total ->
                                     viewModel.recordReaderProgress(spec, page, total)

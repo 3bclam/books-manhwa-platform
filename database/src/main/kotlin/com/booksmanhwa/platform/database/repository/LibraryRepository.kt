@@ -68,7 +68,12 @@ interface LibraryRepository {
     suspend fun retryDownload(downloadId: String)
 
     fun observeRepositories(): Flow<List<RepositoryRecord>>
-    suspend fun addExternalRepository(name: String, rawUrl: String): AppResult<RepositoryRecord>
+    suspend fun addExternalRepository(
+        name: String,
+        rawUrl: String,
+        tier: RepositoryTier = RepositoryTier.EXTERNAL,
+        fixedRepoId: String? = null
+    ): AppResult<RepositoryRecord>
     suspend fun upsertVerifiedRepository(record: RepositoryRecord)
     suspend fun updateRepositoryHealth(
         repoId: String,
@@ -83,6 +88,7 @@ interface LibraryRepository {
     fun observeExtensions(): Flow<List<ExtensionRecord>>
     suspend fun upsertExtension(record: ExtensionRecord, sha256: String?, localBundlePath: String?)
     suspend fun setExtensionEnabled(extensionId: String, enabled: Boolean)
+    suspend fun deleteExtension(extensionId: String)
 }
 
 class RoomLibraryRepository(
@@ -305,7 +311,12 @@ class RoomLibraryRepository(
     override fun observeRepositories(): Flow<List<RepositoryRecord>> =
         db.repositoryDao().observeAll().map { list -> list.map { it.toDomain() } }
 
-    override suspend fun addExternalRepository(name: String, rawUrl: String): AppResult<RepositoryRecord> {
+    override suspend fun addExternalRepository(
+        name: String,
+        rawUrl: String,
+        tier: RepositoryTier,
+        fixedRepoId: String?
+    ): AppResult<RepositoryRecord> {
         val trimmedName = name.trim()
         if (trimmedName.length < 2) {
             return AppResult.Failure(
@@ -321,7 +332,7 @@ class RoomLibraryRepository(
             )
             is UrlValidationResult.Valid -> res.normalizedUrl
         }
-        val repoId = ContentIdentity.computeStableRepoId(validatedUrl)
+        val repoId = fixedRepoId?.takeIf { it.isNotBlank() } ?: ContentIdentity.computeStableRepoId(validatedUrl)
         return try {
             db.withTransaction {
                 if (db.repositoryDao().getById(repoId) != null ||
@@ -338,7 +349,7 @@ class RoomLibraryRepository(
                     repoId = repoId,
                     name = trimmedName,
                     manifestUrl = validatedUrl,
-                    tier = RepositoryTier.EXTERNAL.name,
+                    tier = tier.name,
                     signingKeyId = null,
                     signingPublicKeyBase64 = null,
                     isEnabled = true,
@@ -467,6 +478,10 @@ class RoomLibraryRepository(
 
     override suspend fun setExtensionEnabled(extensionId: String, enabled: Boolean) {
         db.extensionDao().setEnabled(extensionId, enabled)
+    }
+
+    override suspend fun deleteExtension(extensionId: String) {
+        db.extensionDao().deleteById(extensionId)
     }
 
     private fun UrlErrorCode.toAppErrorCode(): AppErrorCode = when (this) {

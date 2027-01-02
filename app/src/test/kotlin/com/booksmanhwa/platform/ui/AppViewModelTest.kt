@@ -309,6 +309,20 @@ class AppViewModelTest {
         viewModel.removeRepository(repo.repoId)
         drainAll()
         assertTrue(viewModel.uiState.value.repositories.isEmpty())
+
+        // Entering the official manifest URL manually must promote to OFFICIAL tier & fixed ID.
+        var officialAdded = false
+        viewModel.addExternalRepository(
+            "Books & Manhwa Official",
+            com.booksmanhwa.platform.repository.OfficialRepositoryConfig.MANIFEST_URL,
+            onError = {},
+            onSuccess = { officialAdded = true }
+        )
+        drainAll()
+        assertTrue(officialAdded)
+        val official = viewModel.uiState.value.repositories.first()
+        assertEquals(RepositoryTier.OFFICIAL, official.tier)
+        assertEquals(com.booksmanhwa.platform.repository.OfficialRepositoryConfig.REPOSITORY_ID, official.repoId)
     }
 
     @Test
@@ -529,16 +543,21 @@ class AppViewModelTest {
 
         override fun observeRepositories(): Flow<List<RepositoryRecord>> = reposFlow
 
-        override suspend fun addExternalRepository(name: String, rawUrl: String): AppResult<RepositoryRecord> {
+        override suspend fun addExternalRepository(
+            name: String,
+            rawUrl: String,
+            tier: RepositoryTier,
+            fixedRepoId: String?
+        ): AppResult<RepositoryRecord> {
             val valid = when (val res = InputValidators.validateRepositoryUrl(rawUrl)) {
                 is UrlValidationResult.Invalid -> return AppResult.Failure(AppError.Validation(res.reason, AppErrorCode.URL_MALFORMED))
                 is UrlValidationResult.Valid -> res.normalizedUrl
             }
-            val repoId = ContentIdentity.computeStableRepoId(valid)
+            val repoId = fixedRepoId?.takeIf { it.isNotBlank() } ?: ContentIdentity.computeStableRepoId(valid)
             if (reposFlow.value.any { it.repoId == repoId }) {
                 return AppResult.Failure(AppError.Conflict("Already exists", AppErrorCode.REPO_DUPLICATE))
             }
-            val rec = RepositoryRecord(repoId, name.trim(), valid, RepositoryTier.EXTERNAL, null, null, true, RepositoryHealth.UNKNOWN, null, null, 1L)
+            val rec = RepositoryRecord(repoId, name.trim(), valid, tier, null, null, true, RepositoryHealth.UNKNOWN, null, null, 1L)
             reposFlow.value = reposFlow.value + rec
             return AppResult.Success(rec)
         }
@@ -579,6 +598,10 @@ class AppViewModelTest {
 
         override suspend fun setExtensionEnabled(extensionId: String, enabled: Boolean) {
             extensionsFlow.value = extensionsFlow.value.map { if (it.extensionId == extensionId) it.copy(isEnabled = enabled) else it }
+        }
+
+        override suspend fun deleteExtension(extensionId: String) {
+            extensionsFlow.value = extensionsFlow.value.filterNot { it.extensionId == extensionId }
         }
     }
 }

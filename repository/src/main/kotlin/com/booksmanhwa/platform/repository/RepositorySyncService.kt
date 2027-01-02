@@ -19,6 +19,10 @@ import com.booksmanhwa.platform.core.security.ValidationResult
 import com.booksmanhwa.platform.extensions.api.CompatibilityChecker
 import com.booksmanhwa.platform.extensions.api.ExtensionCapability
 import com.booksmanhwa.platform.extensions.api.ExtensionPermissions
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
 import java.nio.charset.StandardCharsets
 
 data class InstalledExtensionState(
@@ -130,6 +134,52 @@ class RepositorySyncService(
         }
     }
 
+    suspend fun checkHealthEndpoint(healthUrl: String): RepositoryHealth {
+        val res = httpExecutor.execute(
+            NetworkRequest(
+                url = healthUrl,
+                method = "GET",
+                maxResponseBytes = 64L * 1024L
+            )
+        )
+        return when (res) {
+            is NetworkResult.Failure -> RepositoryHealth.UNREACHABLE
+            is NetworkResult.NotModified -> RepositoryHealth.HEALTHY
+            is NetworkResult.Success -> {
+                if (res.statusCode !in 200..299) return RepositoryHealth.DEGRADED
+                val body = String(res.body, StandardCharsets.UTF_8)
+                val status = runCatching {
+                    val obj = Json.parseToJsonElement(body) as? JsonObject
+                    (obj?.get("status") as? JsonPrimitive)?.contentOrNull?.lowercase()
+                }.getOrNull()
+                if (status == "ok" || status == "healthy") RepositoryHealth.HEALTHY else RepositoryHealth.DEGRADED
+            }
+        }
+    }
+
+    suspend fun downloadAndVerifyBundle(
+        entry: RepositoryExtensionEntry,
+        repositoryPublicKeyBase64: String
+    ): BundleVerificationResult {
+        val res = httpExecutor.execute(
+            NetworkRequest(
+                url = entry.packageUrl,
+                method = "GET",
+                maxResponseBytes = ManifestSchemaValidator.MAX_BUNDLE_BYTES
+            )
+        )
+        return when (res) {
+            is NetworkResult.Failure -> BundleVerificationResult.Rejected("Bundle download failed: ${res.message}")
+            is NetworkResult.NotModified -> BundleVerificationResult.Rejected("Unexpected HTTP 304 fetching bundle")
+            is NetworkResult.Success -> {
+                if (res.statusCode !in 200..299) {
+                    return BundleVerificationResult.Rejected("HTTP ${res.statusCode} downloading extension bundle")
+                }
+                verifyExtensionBundle(res.body, entry, repositoryPublicKeyBase64)
+            }
+        }
+    }
+
     fun verifyManifestJson(
         rawJson: String,
         trustState: RepositoryTrustState,
@@ -147,7 +197,6 @@ class RepositorySyncService(
         val fingerprint = Ed25519SignatureVerifier.keyFingerprintSha256(manifestPubKey)
             ?: return RepositorySyncResult.Failed(RepositoryHealth.SIGNATURE_MISMATCH, "Invalid Ed25519 public key")
 
-        // Verify signature against the key embedded in the manifest first.
         val selfValid = Ed25519SignatureVerifier.verify(
             payload = canonicalBytes,
             signatureBase64 = manifest.signature.sigBase64,
@@ -160,7 +209,6 @@ class RepositorySyncService(
             )
         }
 
-        // Now enforce repository trust model (official pinned keys vs external TOFU pinning).
         when (trustState.tier) {
             RepositoryTier.OFFICIAL -> {
                 if (officialPinnedPublicKeysBase64.isEmpty() || manifestPubKey !in officialPinnedPublicKeysBase64) {
@@ -292,7 +340,6 @@ class RepositorySyncService(
         if (extManifest.entrypoint !in extractRes.files.keys) {
             return BundleVerificationResult.Rejected("Bundle missing declared entrypoint '${extManifest.entrypoint}'")
         }
-        // Reject undeclared permission widening inside extension.json relative to the signed index entry.
         val indexCaps = entry.permissions.capabilities.mapNotNull { n ->
             ExtensionCapability.entries.firstOrNull { it.name == n }
         }.toSet()

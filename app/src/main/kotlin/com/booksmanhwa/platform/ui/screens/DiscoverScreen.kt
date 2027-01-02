@@ -36,7 +36,6 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.InputChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -451,6 +450,14 @@ private fun SearchResultCard(
                     verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     StatusPill(label = item.languageTag.uppercase())
+                    if (item.contentType != ContentType.BOOK) {
+                        StatusPill(
+                            label = stringResource(
+                                if (item.contentType == ContentType.MANGA) R.string.category_manga
+                                else R.string.category_manhwa
+                            )
+                        )
+                    }
                     item.availableFormats.forEach { fmt ->
                         StatusPill(
                             label = when (fmt) {

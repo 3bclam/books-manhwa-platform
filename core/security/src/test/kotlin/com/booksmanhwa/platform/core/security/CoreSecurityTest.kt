@@ -32,6 +32,23 @@ class CoreSecurityTest {
     }
 
     @Test
+    fun canonicalizerMatchesRfc8785AppendixVectors() {
+        // RFC 8785 Section 3.2.2.3 number & Section 3.2.3 UTF-16 key ordering vectors
+        val numInput = Json.parseToJsonElement("""{"numbers":[333333333.33333329,1E30,4.50,2e-3,0.000000000000000000000000001]}""").jsonObject
+        assertEquals(
+            """{"numbers":[333333333.33333329,1e+30,4.5,0.002,1e-27]}""",
+            JsonCanonicalizer.canonicalize(numInput)
+        )
+        val keyOrderInput = Json.parseToJsonElement(
+            """{"\r":1,"\u20ac":2,"1":3,"\u0080":4,"\u00f6":5,"\ud83d\ude00":6,"\ufb33":7}"""
+        ).jsonObject
+        assertEquals(
+            """{"\r":1,"1":3,"\u0080":4,"\u00f6":5,"\u20ac":2,"😀":6,"דּ":7}""",
+            JsonCanonicalizer.canonicalize(keyOrderInput)
+        )
+    }
+
+    @Test
     fun ed25519VerifyAcceptsValidAndRejectsTamperedOrWrongKey() {
         val keyPair = Ed25519Sign.KeyPair.newKeyPair()
         val signer = Ed25519Sign(keyPair.privateKey)
@@ -210,23 +227,20 @@ class CoreSecurityTest {
             out.write(((v ushr 16) and 0xFF).toInt())
             out.write(((v ushr 24) and 0xFF).toInt())
         }
-        // Local file header
         u32(0x04034B50L); u16(20); u16(0); u16(0); u16(0); u16(0)
         u32(0L); u32(dataBytes.size.toLong()); u32(dataBytes.size.toLong())
         u16(nameBytes.size); u16(0)
         out.write(nameBytes); out.write(dataBytes)
         val cdOffset = out.size()
-        // Central directory header with Unix OS (3) and S_IFLNK | 0777 (0xA1FF << 16)
         u32(0x02014B50L)
-        u16((3 shl 8) or 20) // versionMadeBy: Unix
+        u16((3 shl 8) or 20)
         u16(20); u16(0); u16(0); u16(0); u16(0)
         u32(0L); u32(dataBytes.size.toLong()); u32(dataBytes.size.toLong())
         u16(nameBytes.size); u16(0); u16(0); u16(0); u16(0)
-        u32(0xA1FF0000L) // external file attributes: Unix symlink
+        u32(0xA1FF0000L)
         u32(0L)
         out.write(nameBytes)
         val cdSize = out.size() - cdOffset
-        // End of central directory
         u32(0x06054B50L); u16(0); u16(0); u16(1); u16(1)
         u32(cdSize.toLong()); u32(cdOffset.toLong()); u16(0)
         return out.toByteArray()

@@ -2,6 +2,7 @@ package com.booksmanhwa.platform.extensions.runtime
 
 import com.booksmanhwa.platform.core.model.BookFormat
 import com.booksmanhwa.platform.core.model.ContentType
+import com.booksmanhwa.platform.core.model.ReadingDirection
 import com.booksmanhwa.platform.core.network.AddressPolicy
 import com.booksmanhwa.platform.core.network.BoundedRedirectExecutor
 import com.booksmanhwa.platform.core.network.SafeHttpClientFactory
@@ -195,6 +196,177 @@ class ExtensionsRuntimeTest {
             val doc = (htmlPayload as ExtensionResult.Success).data as ChapterPayload.TextDocument
             assertTrue(doc.sanitizedHtml.contains("فصل تجريبي"))
             assertFalse(doc.sanitizedHtml.contains("<script"))
+        } finally {
+            server.close()
+        }
+    }
+
+    @Test
+    fun archiveOrgPipelineResolvesSearchMetadataAndPublicEpubPdf() = runTest {
+        val (server, executor, baseUrl) = testServer("mock.archive.example")
+        try {
+            server.dispatcher = object : Dispatcher() {
+                override fun dispatch(request: RecordedRequest): MockResponse {
+                    return when (request.url.encodedPath) {
+                        "/advancedsearch.php" -> MockResponse.Builder()
+                            .code(200)
+                            .body("""{"response":{"numFound":25,"docs":[{"identifier":"sample-ar","title":"كتاب تجريبي","creator":["مؤلف أول"],"language":"ara"}]}}""")
+                            .build()
+                        "/metadata/sample-ar" -> MockResponse.Builder()
+                            .code(200)
+                            .body("""{"metadata":{"title":"كتاب تجريبي","creator":"مؤلف أول","language":"ara"},"files":[{"name":"book file.epub","private":"false"},{"name":"secret.epub","private":"true"},{"name":"book.pdf"}]}""")
+                            .build()
+                        else -> MockResponse.Builder().code(404).build()
+                    }
+                }
+            }
+            val desc = BuiltInCatalog.gutendexDescriptor.copy(
+                id = "org.booksmanhwa.ext.archive_arabic_pd",
+                supportedLanguages = setOf("ar"),
+                defaultReadingDirection = ReadingDirection.RTL,
+                permissions = ExtensionPermissions(
+                    networkDomains = setOf("mock.archive.example"),
+                    capabilities = setOf(ExtensionCapability.NETWORK_HTTPS, ExtensionCapability.HTML_PARSE_HOST)
+                )
+            )
+            val spec = DeclarativePipelineSpec(
+                mode = DeclarativeMode.ARCHIVE_ORG_BOOKS,
+                searchUrlTemplate = "$baseUrl/advancedsearch.php?q={query}&page={page}",
+                detailsUrlTemplate = "$baseUrl/metadata/{id}",
+                contentType = ContentType.BOOK,
+                defaultReadingDirection = ReadingDirection.RTL,
+                defaultLanguageTag = "ar",
+                assetBaseUrl = baseUrl
+            )
+            val runtime = DeclarativePipelineRuntime(desc, spec, HostCapabilityBroker(desc, executor))
+            val search = (runtime.search(SearchQuery("كتاب")) as ExtensionResult.Success).data
+            assertTrue(search.hasNextPage)
+            assertEquals("sample-ar", search.items.first().externalId)
+            assertEquals("ar", search.items.first().languageTag)
+            assertEquals("$baseUrl/services/img/sample-ar", search.items.first().coverUrl)
+
+            val details = (runtime.getDetails("sample-ar") as ExtensionResult.Success).data
+            assertEquals(2, details.chapters.size)
+            assertTrue(details.chapters.first().sourceUrl!!.endsWith("book%20file.epub"))
+            assertFalse(details.chapters.any { it.sourceUrl!!.contains("secret.epub") })
+        } finally {
+            server.close()
+        }
+    }
+
+    @Test
+    fun wikisourceArabicPipelineSendsUserAgentReturnsRtlTextAndEpubExport() = runTest {
+        val (server, executor, baseUrl) = testServer("mock.wikisource.example")
+        var capturedUserAgent: String? = null
+        try {
+            server.dispatcher = object : Dispatcher() {
+                override fun dispatch(request: RecordedRequest): MockResponse {
+                    capturedUserAgent = request.headers["User-Agent"]
+                    val action = request.url.queryParameter("action")
+                    return when (action) {
+                        "query" -> MockResponse.Builder()
+                            .code(200)
+                            .body("""{"query":{"searchinfo":{"totalhits":1},"search":[{"title":"كليلة ودمنة","snippet":"<span>كتاب عربي قديم</span>"}]}}""")
+                            .build()
+                        "parse" -> MockResponse.Builder()
+                            .code(200)
+                            .body("""{"parse":{"displaytitle":"كليلة ودمنة","text":{"*":"<div dir=\"rtl\"><p>كان يا ما كان</p><script>bad()</script></div>"}}}""")
+                            .build()
+                        else -> MockResponse.Builder().code(404).build()
+                    }
+                }
+            }
+            val desc = BuiltInCatalog.gutendexDescriptor.copy(
+                id = "org.booksmanhwa.ext.arabic_wikisource",
+                supportedLanguages = setOf("ar"),
+                defaultReadingDirection = ReadingDirection.RTL,
+                permissions = ExtensionPermissions(
+                    networkDomains = setOf("mock.wikisource.example"),
+                    capabilities = setOf(ExtensionCapability.NETWORK_HTTPS, ExtensionCapability.HTML_PARSE_HOST)
+                )
+            )
+            val spec = DeclarativePipelineSpec(
+                mode = DeclarativeMode.WIKISOURCE_ARABIC,
+                searchUrlTemplate = "$baseUrl/w/api.php?action=query&list=search&srsearch={query}&sroffset={offset}&format=json",
+                detailsUrlTemplate = "$baseUrl/w/api.php?action=parse&page={id}&prop=text|displaytitle&format=json",
+                epubExportUrlTemplate = "$baseUrl/export?lang=ar&format=epub&page={id}",
+                defaultLanguageTag = "ar",
+                defaultReadingDirection = ReadingDirection.RTL,
+                assetBaseUrl = baseUrl
+            )
+            val runtime = DeclarativePipelineRuntime(desc, spec, HostCapabilityBroker(desc, executor))
+            val sr = (runtime.search(SearchQuery("كليلة")) as ExtensionResult.Success).data
+            assertEquals(1, sr.items.size)
+            assertEquals("كليلة ودمنة", sr.items.first().title)
+            assertTrue(capturedUserAgent?.startsWith("BooksManhwaPlatform/") == true)
+
+            val doc = (runtime.getChapterPayload("كليلة ودمنة", "html") as ExtensionResult.Success).data as ChapterPayload.TextDocument
+            assertEquals("ar", doc.languageTag)
+            assertTrue(doc.plainText.contains("كان يا ما كان"))
+            assertFalse(doc.sanitizedHtml.contains("<script"))
+
+            val epub = (runtime.getChapterPayload("كليلة ودمنة", "epub") as ExtensionResult.Success).data as ChapterPayload.BinaryAssetDescriptor
+            assertEquals(BookFormat.EPUB, epub.format)
+            assertTrue(epub.downloadUrl.contains("format=epub"))
+        } finally {
+            server.close()
+        }
+    }
+
+    @Test
+    fun pepperCarrotComicPipelineFiltersLanguagesAndBuildsOrderedPages() = runTest {
+        val (server, executor, baseUrl) = testServer("mock.peppercarrot.example")
+        try {
+            server.dispatcher = object : Dispatcher() {
+                override fun dispatch(request: RecordedRequest): MockResponse {
+                    return MockResponse.Builder()
+                        .code(200)
+                        .body(
+                            """
+                            [
+                              {"name":"ep01_Potion-of-Flight","total_pages":3,"translated_languages":["ar","en"]},
+                              {"name":"ep39_The-Tavern","total_pages":2,"translated_languages":["en"]}
+                            ]
+                            """.trimIndent()
+                        )
+                        .build()
+                }
+            }
+            val desc = BuiltInCatalog.gutendexDescriptor.copy(
+                id = "org.booksmanhwa.ext.peppercarrot_comics",
+                supportedTypes = setOf(ContentType.MANHWA, ContentType.MANGA),
+                supportedLanguages = setOf("en", "ar"),
+                defaultReadingDirection = ReadingDirection.VERTICAL_STRIP,
+                permissions = ExtensionPermissions(
+                    networkDomains = setOf("mock.peppercarrot.example"),
+                    capabilities = setOf(ExtensionCapability.NETWORK_HTTPS)
+                )
+            )
+            val spec = DeclarativePipelineSpec(
+                mode = DeclarativeMode.PEPPER_CARROT_COMIC,
+                searchUrlTemplate = "$baseUrl/0_sources/episodes.json",
+                contentType = ContentType.MANHWA,
+                defaultReadingDirection = ReadingDirection.VERTICAL_STRIP,
+                assetBaseUrl = "$baseUrl/0_sources"
+            )
+            val runtime = DeclarativePipelineRuntime(desc, spec, HostCapabilityBroker(desc, executor))
+            val all = (runtime.search(SearchQuery("pepper")) as ExtensionResult.Success).data
+            assertEquals(2, all.items.size)
+            assertEquals(ContentType.MANHWA, all.items.first().contentType)
+
+            val arOnly = (runtime.search(SearchQuery("pepper", languageTag = "ar")) as ExtensionResult.Success).data
+            assertEquals(1, arOnly.items.size)
+            assertEquals("ep01_Potion-of-Flight", arOnly.items.first().externalId)
+
+            val arPages = (runtime.getChapterPayload("ep01_Potion-of-Flight", "ar") as ExtensionResult.Success).data as ChapterPayload.ImagePageList
+            assertEquals(3, arPages.pageUrls.size)
+            assertEquals(ReadingDirection.RTL, arPages.defaultDirection)
+            assertTrue(arPages.pageUrls[0].endsWith("ar_Pepper-and-Carrot_by-David-Revoy_E01P01.jpg"))
+            assertTrue(arPages.pageUrls[2].endsWith("ar_Pepper-and-Carrot_by-David-Revoy_E01P03.jpg"))
+
+            val enPages = (runtime.getChapterPayload("ep01_Potion-of-Flight", "en") as ExtensionResult.Success).data as ChapterPayload.ImagePageList
+            assertEquals(ReadingDirection.VERTICAL_STRIP, enPages.defaultDirection)
+            assertTrue(enPages.pageUrls[0].endsWith("en_Pepper-and-Carrot_by-David-Revoy_E01P01.jpg"))
         } finally {
             server.close()
         }

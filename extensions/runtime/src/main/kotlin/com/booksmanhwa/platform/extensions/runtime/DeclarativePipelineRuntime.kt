@@ -28,14 +28,19 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.intOrNull
 import org.jsoup.Jsoup
 import java.net.URLEncoder
 import java.nio.charset.StandardCharsets
+import java.util.Locale
 
 @Serializable
 enum class DeclarativeMode {
     JSON_API,
-    HTML_CSS
+    HTML_CSS,
+    ARCHIVE_ORG_BOOKS,
+    WIKISOURCE_ARABIC,
+    PEPPER_CARROT_COMIC
 }
 
 @Serializable
@@ -74,6 +79,9 @@ data class DeclarativePipelineSpec(
     val detailsUrlTemplate: String? = null,
     val contentType: ContentType = ContentType.BOOK,
     val defaultReadingDirection: ReadingDirection = ReadingDirection.LTR,
+    val defaultLanguageTag: String = "en",
+    val epubExportUrlTemplate: String? = null,
+    val assetBaseUrl: String? = null,
     val jsonMapping: JsonFieldMapping = JsonFieldMapping(),
     val htmlMapping: HtmlSelectorMapping? = null
 )
@@ -98,62 +106,72 @@ class DeclarativePipelineRuntime(
                 ExtensionError(ExtensionErrorCode.INVALID_INPUT, "Search query must not be empty")
             )
         }
-        val langParam = query.languageTag?.trim()?.lowercase()?.takeIf { it.matches(Regex("^[a-z]{2,3}$")) } ?: ""
+        val langParam = query.languageTag?.trim()?.lowercase(Locale.ROOT)?.takeIf { it.matches(Regex("^[a-z]{2,3}$")) } ?: ""
+        val offset = ((query.page - 1) * 20).coerceAtLeast(0)
         val url = renderTemplate(
             spec.searchUrlTemplate,
             mapOf(
                 "query" to encodeQueryParam(trimmed),
                 "page" to query.page.toString(),
+                "offset" to offset.toString(),
                 "lang" to encodeQueryParam(langParam)
             )
         )
         return when (spec.mode) {
             DeclarativeMode.JSON_API -> executeJsonSearch(url)
             DeclarativeMode.HTML_CSS -> executeHtmlSearch(url)
+            DeclarativeMode.ARCHIVE_ORG_BOOKS -> executeArchiveSearch(url, query.page)
+            DeclarativeMode.WIKISOURCE_ARABIC -> executeWikisourceSearch(url, offset)
+            DeclarativeMode.PEPPER_CARROT_COMIC -> executePepperCarrotSearch(url, trimmed, langParam)
         }
     }
 
     override suspend fun getDetails(externalId: String): ExtensionResult<WorkDetails> {
         val cleanId = externalId.trim()
-        if (cleanId.isEmpty() || cleanId.contains("..") || cleanId.contains('/')) {
+        if (cleanId.isEmpty() || cleanId.contains("..") || cleanId.contains('/') || cleanId.contains('\\') || cleanId.any { it.code < 0x20 }) {
             return ExtensionResult.Failure(
                 ExtensionError(ExtensionErrorCode.INVALID_INPUT, "Invalid external item id")
             )
         }
-        val template = spec.detailsUrlTemplate ?: return ExtensionResult.Failure(
-            ExtensionError(ExtensionErrorCode.UNSUPPORTED_OPERATION, "Extension does not define details endpoint")
-        )
-        val url = renderTemplate(template, mapOf("id" to encodeQueryParam(cleanId)))
-        val bodyRes = host.httpGet(url)
-        if (bodyRes is ExtensionResult.Failure) return bodyRes
-        val bodyText = String((bodyRes as ExtensionResult.Success).data, StandardCharsets.UTF_8)
-
         return when (spec.mode) {
-            DeclarativeMode.JSON_API -> {
-                val obj = runCatching { json.parseToJsonElement(bodyText) as? JsonObject }.getOrNull()
-                    ?: return ExtensionResult.Failure(
-                        ExtensionError(ExtensionErrorCode.PARSE_ERROR, "Expected JSON object from details endpoint")
-                    )
-                val item = mapJsonWorkItem(obj)
-                    ?: return ExtensionResult.Failure(
-                        ExtensionError(ExtensionErrorCode.PARSE_ERROR, "Details JSON missing required id/title")
-                    )
-                ExtensionResult.Success(buildWorkDetailsFromItem(item, url))
-            }
-            DeclarativeMode.HTML_CSS -> {
-                val doc = Jsoup.parse(bodyText, url)
-                val title = doc.selectFirst("h1")?.text()?.trim().orEmpty().ifEmpty { cleanId }
-                val desc = doc.selectFirst("p")?.text()?.trim()
-                ExtensionResult.Success(
-                    WorkDetails(
-                        extensionId = descriptor.id,
-                        externalId = cleanId,
-                        contentType = spec.contentType,
-                        title = title,
-                        description = desc,
-                        sourcePageUrl = url
-                    )
+            DeclarativeMode.ARCHIVE_ORG_BOOKS -> fetchArchiveDetails(cleanId)
+            DeclarativeMode.WIKISOURCE_ARABIC -> fetchWikisourceDetails(cleanId)
+            DeclarativeMode.PEPPER_CARROT_COMIC -> fetchPepperCarrotDetails(cleanId)
+            DeclarativeMode.JSON_API, DeclarativeMode.HTML_CSS -> {
+                val template = spec.detailsUrlTemplate ?: return ExtensionResult.Failure(
+                    ExtensionError(ExtensionErrorCode.UNSUPPORTED_OPERATION, "Extension does not define details endpoint")
                 )
+                val url = renderTemplate(template, mapOf("id" to encodeQueryParam(cleanId)))
+                val bodyRes = host.httpGet(url)
+                if (bodyRes is ExtensionResult.Failure) return bodyRes
+                val bodyText = String((bodyRes as ExtensionResult.Success).data, StandardCharsets.UTF_8)
+
+                if (spec.mode == DeclarativeMode.JSON_API) {
+                    val obj = runCatching { json.parseToJsonElement(bodyText) as? JsonObject }.getOrNull()
+                        ?: return ExtensionResult.Failure(
+                            ExtensionError(ExtensionErrorCode.PARSE_ERROR, "Expected JSON object from details endpoint")
+                        )
+                    val item = mapJsonWorkItem(obj)
+                        ?: return ExtensionResult.Failure(
+                            ExtensionError(ExtensionErrorCode.PARSE_ERROR, "Details JSON missing required id/title")
+                        )
+                    ExtensionResult.Success(buildWorkDetailsFromItem(item, url))
+                } else {
+                    val doc = Jsoup.parse(bodyText, url)
+                    val title = doc.selectFirst("h1")?.text()?.trim().orEmpty().ifEmpty { cleanId }
+                    val desc = doc.selectFirst("p")?.text()?.trim()
+                    ExtensionResult.Success(
+                        WorkDetails(
+                            extensionId = descriptor.id,
+                            externalId = cleanId,
+                            contentType = spec.contentType,
+                            title = title,
+                            description = desc,
+                            languageTag = spec.defaultLanguageTag,
+                            sourcePageUrl = url
+                        )
+                    )
+                }
             }
         }
     }
@@ -162,7 +180,9 @@ class DeclarativePipelineRuntime(
         externalId: String,
         chapterId: String
     ): ExtensionResult<ChapterPayload> {
-        // Chapter ID encodes format prefix ("epub", "pdf", "html", "text") resolved via live details.
+        if (spec.mode == DeclarativeMode.PEPPER_CARROT_COMIC) {
+            return resolvePepperCarrotPages(externalId.trim(), chapterId.trim().lowercase(Locale.ROOT))
+        }
         val detailsRes = getDetails(externalId)
         if (detailsRes is ExtensionResult.Failure) return detailsRes
         val details = (detailsRes as ExtensionResult.Success).data
@@ -196,9 +216,18 @@ class DeclarativePipelineRuntime(
                 val bodyRes = host.httpGet(sourceUrl)
                 if (bodyRes is ExtensionResult.Failure) return bodyRes
                 val raw = String((bodyRes as ExtensionResult.Success).data, StandardCharsets.UTF_8)
-                val looksHtml = chapter.externalId == "html" || raw.contains("<html", ignoreCase = true) || raw.contains("<p", ignoreCase = true)
-                val sanitizedHtml = if (looksHtml) HtmlSanitizer.sanitize(raw, sourceUrl) else "<pre>${escapeHtml(raw)}</pre>"
-                val plainText = if (looksHtml) HtmlSanitizer.toPlainText(raw) else raw
+                val htmlContent = if (spec.mode == DeclarativeMode.WIKISOURCE_ARABIC) {
+                    val root = runCatching { json.parseToJsonElement(raw) as? JsonObject }.getOrNull()
+                    extractString(root ?: JsonObject(emptyMap()), "parse.text.*") ?: raw
+                } else {
+                    raw
+                }
+                val looksHtml = spec.mode == DeclarativeMode.WIKISOURCE_ARABIC ||
+                    chapter.externalId == "html" ||
+                    htmlContent.contains("<html", ignoreCase = true) ||
+                    htmlContent.contains("<p", ignoreCase = true)
+                val sanitizedHtml = if (looksHtml) HtmlSanitizer.sanitize(htmlContent, sourceUrl) else "<pre>${escapeHtml(htmlContent)}</pre>"
+                val plainText = if (looksHtml) HtmlSanitizer.toPlainText(htmlContent) else htmlContent
                 ExtensionResult.Success(
                     ChapterPayload.TextDocument(
                         title = details.title,
@@ -210,6 +239,417 @@ class DeclarativePipelineRuntime(
             }
         }
     }
+
+    // --- Archive.org Public-Domain / Gutenberg Books ---
+
+    private suspend fun executeArchiveSearch(url: String, page: Int): ExtensionResult<SearchPage> {
+        val bodyRes = host.httpGet(url)
+        if (bodyRes is ExtensionResult.Failure) return bodyRes
+        val bodyText = String((bodyRes as ExtensionResult.Success).data, StandardCharsets.UTF_8)
+        val root = runCatching { json.parseToJsonElement(bodyText) as? JsonObject }.getOrNull()
+            ?: return ExtensionResult.Failure(ExtensionError(ExtensionErrorCode.PARSE_ERROR, "Invalid Archive.org JSON response"))
+        val responseObj = root["response"] as? JsonObject
+            ?: return ExtensionResult.Failure(ExtensionError(ExtensionErrorCode.PARSE_ERROR, "Missing 'response' object"))
+        val docs = responseObj["docs"] as? JsonArray ?: JsonArray(emptyList())
+        val numFound = (responseObj["numFound"] as? JsonPrimitive)?.intOrNull ?: docs.size
+        val base = (spec.assetBaseUrl ?: "https://archive.org").trimEnd('/')
+
+        val items = docs.mapNotNull { el ->
+            val obj = el as? JsonObject ?: return@mapNotNull null
+            val id = extractString(obj, "identifier") ?: return@mapNotNull null
+            val title = extractStringOrFirst(obj, "title") ?: return@mapNotNull null
+            val creator = extractStringOrFirst(obj, "creator")
+            val desc = extractStringOrFirst(obj, "description")
+            val rawLang = extractStringOrFirst(obj, "language")?.lowercase(Locale.ROOT)
+            val lang = when {
+                rawLang == null -> spec.defaultLanguageTag
+                rawLang.startsWith("ar") -> "ar"
+                rawLang.startsWith("en") -> "en"
+                else -> rawLang.take(2)
+            }
+            SearchResultItem(
+                extensionId = descriptor.id,
+                externalId = id,
+                contentType = spec.contentType,
+                title = title,
+                creator = creator,
+                summary = desc,
+                coverUrl = "$base/services/img/${encodePathSegment(id)}",
+                languageTag = lang,
+                availableFormats = listOf(BookFormat.EPUB, BookFormat.PDF),
+                sourcePageUrl = "$base/details/${encodePathSegment(id)}"
+            )
+        }
+        return ExtensionResult.Success(
+            SearchPage(items = items, hasNextPage = page * 20 < numFound)
+        )
+    }
+
+    private suspend fun fetchArchiveDetails(identifier: String): ExtensionResult<WorkDetails> {
+        val template = spec.detailsUrlTemplate ?: return ExtensionResult.Failure(
+            ExtensionError(ExtensionErrorCode.UNSUPPORTED_OPERATION, "Missing detailsUrlTemplate")
+        )
+        val url = renderTemplate(template, mapOf("id" to encodePathSegment(identifier)))
+        val bodyRes = host.httpGet(url)
+        if (bodyRes is ExtensionResult.Failure) return bodyRes
+        val bodyText = String((bodyRes as ExtensionResult.Success).data, StandardCharsets.UTF_8)
+        val root = runCatching { json.parseToJsonElement(bodyText) as? JsonObject }.getOrNull()
+            ?: return ExtensionResult.Failure(ExtensionError(ExtensionErrorCode.PARSE_ERROR, "Invalid Archive.org metadata JSON"))
+        val meta = root["metadata"] as? JsonObject
+            ?: return ExtensionResult.Failure(ExtensionError(ExtensionErrorCode.NOT_FOUND, "Archive.org item metadata not found"))
+        val base = (spec.assetBaseUrl ?: "https://archive.org").trimEnd('/')
+
+        val title = extractStringOrFirst(meta, "title") ?: identifier
+        val creator = extractStringOrFirst(meta, "creator")
+        val description = extractStringOrFirst(meta, "description")?.let { HtmlSanitizer.toPlainText(it) }
+        val rawLang = extractStringOrFirst(meta, "language")?.lowercase(Locale.ROOT)
+        val lang = when {
+            rawLang == null -> spec.defaultLanguageTag
+            rawLang.startsWith("ar") -> "ar"
+            rawLang.startsWith("en") -> "en"
+            else -> rawLang.take(2)
+        }
+
+        val files = (root["files"] as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }
+        val chapters = mutableListOf<ChapterSummary>()
+        val formats = mutableListOf<BookFormat>()
+
+        val epubFile = files.firstOrNull { f ->
+            val name = extractString(f, "name").orEmpty()
+            val priv = extractString(f, "private")
+            priv != "true" && name.endsWith(".epub", ignoreCase = true)
+        }
+        val pdfFile = files.firstOrNull { f ->
+            val name = extractString(f, "name").orEmpty()
+            val priv = extractString(f, "private")
+            priv != "true" && name.endsWith(".pdf", ignoreCase = true)
+        }
+        val txtFile = files.firstOrNull { f ->
+            val name = extractString(f, "name").orEmpty()
+            val priv = extractString(f, "private")
+            priv != "true" && name.endsWith(".txt", ignoreCase = true) && !name.contains("_djvu.txt", ignoreCase = true)
+        }
+
+        epubFile?.let {
+            val fileName = extractString(it, "name")!!
+            formats.add(BookFormat.EPUB)
+            chapters.add(
+                ChapterSummary(
+                    externalId = "epub",
+                    title = "EPUB Edition ($fileName)",
+                    chapterNumber = 1f,
+                    languageTag = lang,
+                    sourceUrl = "$base/download/${encodePathSegment(identifier)}/${encodeArchivePath(fileName)}",
+                    format = BookFormat.EPUB,
+                    downloadPermitted = true
+                )
+            )
+        }
+        pdfFile?.let {
+            val fileName = extractString(it, "name")!!
+            formats.add(BookFormat.PDF)
+            chapters.add(
+                ChapterSummary(
+                    externalId = "pdf",
+                    title = "PDF Edition ($fileName)",
+                    chapterNumber = 2f,
+                    languageTag = lang,
+                    sourceUrl = "$base/download/${encodePathSegment(identifier)}/${encodeArchivePath(fileName)}",
+                    format = BookFormat.PDF,
+                    downloadPermitted = true
+                )
+            )
+        }
+        txtFile?.let {
+            val fileName = extractString(it, "name")!!
+            formats.add(BookFormat.ONLINE_TEXT)
+            chapters.add(
+                ChapterSummary(
+                    externalId = "text",
+                    title = "Plain Text Edition ($fileName)",
+                    chapterNumber = 3f,
+                    languageTag = lang,
+                    sourceUrl = "$base/download/${encodePathSegment(identifier)}/${encodeArchivePath(fileName)}",
+                    format = BookFormat.ONLINE_TEXT,
+                    downloadPermitted = true
+                )
+            )
+        }
+
+        return ExtensionResult.Success(
+            WorkDetails(
+                extensionId = descriptor.id,
+                externalId = identifier,
+                contentType = spec.contentType,
+                title = title,
+                creator = creator,
+                description = description,
+                coverUrl = "$base/services/img/${encodePathSegment(identifier)}",
+                languageTag = lang,
+                availableFormats = formats,
+                chapters = chapters,
+                sourcePageUrl = "$base/details/${encodePathSegment(identifier)}"
+            )
+        )
+    }
+
+    // --- Arabic Wikisource + ws-export EPUB ---
+
+    private suspend fun executeWikisourceSearch(url: String, offset: Int): ExtensionResult<SearchPage> {
+        val bodyRes = host.httpGet(url)
+        if (bodyRes is ExtensionResult.Failure) return bodyRes
+        val bodyText = String((bodyRes as ExtensionResult.Success).data, StandardCharsets.UTF_8)
+        val root = runCatching { json.parseToJsonElement(bodyText) as? JsonObject }.getOrNull()
+            ?: return ExtensionResult.Failure(ExtensionError(ExtensionErrorCode.PARSE_ERROR, "Invalid Wikisource JSON response"))
+        val queryObj = root["query"] as? JsonObject ?: return ExtensionResult.Success(SearchPage(emptyList(), false))
+        val totalHits = (resolvePath(queryObj, "searchinfo.totalhits") as? JsonPrimitive)?.intOrNull ?: 0
+        val arr = queryObj["search"] as? JsonArray ?: JsonArray(emptyList())
+        val base = (spec.assetBaseUrl ?: "https://ar.wikisource.org").trimEnd('/')
+
+        val items = arr.mapNotNull { el ->
+            val obj = el as? JsonObject ?: return@mapNotNull null
+            val title = extractString(obj, "title") ?: return@mapNotNull null
+            val snippet = extractString(obj, "snippet")?.let { HtmlSanitizer.toPlainText(it) }
+            SearchResultItem(
+                extensionId = descriptor.id,
+                externalId = title,
+                contentType = ContentType.BOOK,
+                title = title,
+                summary = snippet,
+                languageTag = spec.defaultLanguageTag,
+                availableFormats = listOf(BookFormat.EPUB, BookFormat.ONLINE_TEXT),
+                sourcePageUrl = "$base/wiki/${encodePathSegment(title.replace(' ', '_'))}"
+            )
+        }
+        return ExtensionResult.Success(SearchPage(items = items, hasNextPage = offset + items.size < totalHits))
+    }
+
+    private suspend fun fetchWikisourceDetails(pageTitle: String): ExtensionResult<WorkDetails> {
+        val template = spec.detailsUrlTemplate ?: return ExtensionResult.Failure(
+            ExtensionError(ExtensionErrorCode.UNSUPPORTED_OPERATION, "Missing detailsUrlTemplate")
+        )
+        val encodedPage = encodeQueryParam(pageTitle)
+        val parseUrl = renderTemplate(template, mapOf("id" to encodedPage))
+        val bodyRes = host.httpGet(parseUrl)
+        if (bodyRes is ExtensionResult.Failure) return bodyRes
+        val bodyText = String((bodyRes as ExtensionResult.Success).data, StandardCharsets.UTF_8)
+        val root = runCatching { json.parseToJsonElement(bodyText) as? JsonObject }.getOrNull()
+            ?: return ExtensionResult.Failure(ExtensionError(ExtensionErrorCode.PARSE_ERROR, "Invalid Wikisource parse JSON"))
+        if (root["error"] != null) {
+            return ExtensionResult.Failure(ExtensionError(ExtensionErrorCode.NOT_FOUND, "Wikisource page not found: $pageTitle"))
+        }
+        val displayTitle = extractString(root, "parse.displaytitle")?.let { HtmlSanitizer.toPlainText(it) } ?: pageTitle
+        val previewHtml = extractString(root, "parse.text.*").orEmpty()
+        val preview = HtmlSanitizer.toPlainText(previewHtml).take(400).takeIf { it.isNotBlank() }
+
+        val chapters = buildList {
+            spec.epubExportUrlTemplate?.let { epubTmpl ->
+                add(
+                    ChapterSummary(
+                        externalId = "epub",
+                        title = "EPUB Edition (Wikisource Export)",
+                        chapterNumber = 1f,
+                        languageTag = spec.defaultLanguageTag,
+                        sourceUrl = renderTemplate(epubTmpl, mapOf("id" to encodedPage)),
+                        format = BookFormat.EPUB,
+                        downloadPermitted = true
+                    )
+                )
+            }
+            add(
+                ChapterSummary(
+                    externalId = "html",
+                    title = "Online Reading (RTL Text)",
+                    chapterNumber = 2f,
+                    languageTag = spec.defaultLanguageTag,
+                    sourceUrl = parseUrl,
+                    format = BookFormat.ONLINE_TEXT,
+                    downloadPermitted = false
+                )
+            )
+        }
+        val base = (spec.assetBaseUrl ?: "https://ar.wikisource.org").trimEnd('/')
+        return ExtensionResult.Success(
+            WorkDetails(
+                extensionId = descriptor.id,
+                externalId = pageTitle,
+                contentType = ContentType.BOOK,
+                title = displayTitle,
+                creator = "Wikisource (${spec.defaultLanguageTag.uppercase(Locale.ROOT)})",
+                description = preview,
+                languageTag = spec.defaultLanguageTag,
+                availableFormats = listOf(BookFormat.EPUB, BookFormat.ONLINE_TEXT),
+                chapters = chapters,
+                sourcePageUrl = "$base/wiki/${encodePathSegment(pageTitle.replace(' ', '_'))}"
+            )
+        )
+    }
+
+    // --- Pepper&Carrot CC-BY 4.0 Open Webcomic (English + Arabic) ---
+
+    private suspend fun executePepperCarrotSearch(
+        url: String,
+        rawQuery: String,
+        langFilter: String
+    ): ExtensionResult<SearchPage> {
+        val bodyRes = host.httpGet(url)
+        if (bodyRes is ExtensionResult.Failure) return bodyRes
+        val bodyText = String((bodyRes as ExtensionResult.Success).data, StandardCharsets.UTF_8)
+        val arr = runCatching { json.parseToJsonElement(bodyText) as? JsonArray }.getOrNull()
+            ?: return ExtensionResult.Failure(ExtensionError(ExtensionErrorCode.PARSE_ERROR, "Invalid Pepper&Carrot episodes JSON"))
+        val base = (spec.assetBaseUrl ?: "https://www.peppercarrot.com/0_sources").trimEnd('/')
+        val q = rawQuery.lowercase(Locale.ROOT)
+        val showAll = q in setOf("*", "all", "pepper", "carrot", "pepper&carrot", "comic", "manga", "manhwa", "webcomic", "مانهوا", "مانجا", "كوميك")
+
+        val items = arr.mapNotNull { el ->
+            val obj = el as? JsonObject ?: return@mapNotNull null
+            val name = extractString(obj, "name") ?: return@mapNotNull null
+            val totalPages = (obj["total_pages"] as? JsonPrimitive)?.intOrNull ?: 0
+            if (totalPages <= 0) return@mapNotNull null
+            val langs = (obj["translated_languages"] as? JsonArray)
+                ?.mapNotNull { (it as? JsonPrimitive)?.contentOrNull?.lowercase(Locale.ROOT) }
+                .orEmpty()
+            val hasAr = "ar" in langs
+            val hasEn = "en" in langs
+            if (!hasAr && !hasEn) return@mapNotNull null
+            if (langFilter == "ar" && !hasAr) return@mapNotNull null
+            if (langFilter == "en" && !hasEn) return@mapNotNull null
+
+            val epNum = extractEpisodeNumber(name)
+            val prettyTitle = formatPepperCarrotTitle(name, epNum)
+            if (!showAll && !prettyTitle.lowercase(Locale.ROOT).contains(q) && !name.lowercase(Locale.ROOT).contains(q) && epNum != q) {
+                return@mapNotNull null
+            }
+            val coverLang = when {
+                langFilter == "ar" && hasAr -> "ar"
+                hasEn -> "en"
+                else -> "ar"
+            }
+            SearchResultItem(
+                extensionId = descriptor.id,
+                externalId = name,
+                contentType = spec.contentType,
+                title = prettyTitle,
+                creator = "David Revoy (CC-BY 4.0)",
+                summary = buildString {
+                    append("Pepper&Carrot Episode $epNum · $totalPages pages · ")
+                    if (hasAr && hasEn) append("Arabic (RTL) & English")
+                    else if (hasAr) append("Arabic (RTL)")
+                    else append("English")
+                },
+                coverUrl = "$base/$name/low-res/${coverLang}_Pepper-and-Carrot_by-David-Revoy_E${epNum}P00.jpg",
+                languageTag = if (hasAr && langFilter == "ar") "ar" else if (hasEn) "en" else "ar",
+                genres = listOf("Fantasy", "Webcomic", "CC-BY 4.0"),
+                sourcePageUrl = "https://www.peppercarrot.com/"
+            )
+        }
+        return ExtensionResult.Success(SearchPage(items = items, hasNextPage = false))
+    }
+
+    private suspend fun fetchPepperCarrotDetails(episodeName: String): ExtensionResult<WorkDetails> {
+        val bodyRes = host.httpGet(spec.searchUrlTemplate)
+        if (bodyRes is ExtensionResult.Failure) return bodyRes
+        val bodyText = String((bodyRes as ExtensionResult.Success).data, StandardCharsets.UTF_8)
+        val arr = runCatching { json.parseToJsonElement(bodyText) as? JsonArray }.getOrNull()
+            ?: return ExtensionResult.Failure(ExtensionError(ExtensionErrorCode.PARSE_ERROR, "Invalid Pepper&Carrot episodes JSON"))
+        val obj = arr.mapNotNull { it as? JsonObject }.firstOrNull { extractString(it, "name") == episodeName }
+            ?: return ExtensionResult.Failure(ExtensionError(ExtensionErrorCode.NOT_FOUND, "Episode not found: $episodeName"))
+        val totalPages = (obj["total_pages"] as? JsonPrimitive)?.intOrNull ?: 0
+        val langs = (obj["translated_languages"] as? JsonArray)
+            ?.mapNotNull { (it as? JsonPrimitive)?.contentOrNull?.lowercase(Locale.ROOT) }
+            .orEmpty()
+        val hasAr = "ar" in langs
+        val hasEn = "en" in langs
+        val epNum = extractEpisodeNumber(episodeName)
+        val base = (spec.assetBaseUrl ?: "https://www.peppercarrot.com/0_sources").trimEnd('/')
+
+        val chapters = buildList {
+            if (hasAr) {
+                add(
+                    ChapterSummary(
+                        externalId = "ar",
+                        title = "Episode $epNum — العربية (Arabic · $totalPages pages)",
+                        chapterNumber = 1f,
+                        languageTag = "ar",
+                        sourceUrl = "$base/$episodeName/low-res/ar_Pepper-and-Carrot_by-David-Revoy_E${epNum}P01.jpg",
+                        format = null,
+                        downloadPermitted = false
+                    )
+                )
+            }
+            if (hasEn) {
+                add(
+                    ChapterSummary(
+                        externalId = "en",
+                        title = "Episode $epNum — English ($totalPages pages)",
+                        chapterNumber = 2f,
+                        languageTag = "en",
+                        sourceUrl = "$base/$episodeName/low-res/en_Pepper-and-Carrot_by-David-Revoy_E${epNum}P01.jpg",
+                        format = null,
+                        downloadPermitted = false
+                    )
+                )
+            }
+        }
+        val coverLang = if (hasEn) "en" else "ar"
+        return ExtensionResult.Success(
+            WorkDetails(
+                extensionId = descriptor.id,
+                externalId = episodeName,
+                contentType = spec.contentType,
+                title = formatPepperCarrotTitle(episodeName, epNum),
+                creator = "David Revoy (CC-BY 4.0)",
+                description = "Official open-source webcomic published under Creative Commons Attribution 4.0 (CC-BY 4.0). $totalPages illustrated pages.",
+                coverUrl = "$base/$episodeName/low-res/${coverLang}_Pepper-and-Carrot_by-David-Revoy_E${epNum}P00.jpg",
+                languageTag = if (hasEn) "en" else "ar",
+                genres = listOf("Fantasy", "Comedy", "CC-BY 4.0"),
+                chapters = chapters,
+                sourcePageUrl = "https://www.peppercarrot.com/"
+            )
+        )
+    }
+
+    private suspend fun resolvePepperCarrotPages(episodeName: String, lang: String): ExtensionResult<ChapterPayload> {
+        val cleanLang = if (lang == "ar" || lang == "en") lang else "en"
+        val bodyRes = host.httpGet(spec.searchUrlTemplate)
+        if (bodyRes is ExtensionResult.Failure) return bodyRes
+        val bodyText = String((bodyRes as ExtensionResult.Success).data, StandardCharsets.UTF_8)
+        val arr = runCatching { json.parseToJsonElement(bodyText) as? JsonArray }.getOrNull()
+            ?: return ExtensionResult.Failure(ExtensionError(ExtensionErrorCode.PARSE_ERROR, "Invalid Pepper&Carrot episodes JSON"))
+        val obj = arr.mapNotNull { it as? JsonObject }.firstOrNull { extractString(it, "name") == episodeName }
+            ?: return ExtensionResult.Failure(ExtensionError(ExtensionErrorCode.NOT_FOUND, "Episode not found: $episodeName"))
+        val totalPages = (obj["total_pages"] as? JsonPrimitive)?.intOrNull ?: 0
+        if (totalPages <= 0) {
+            return ExtensionResult.Failure(ExtensionError(ExtensionErrorCode.NOT_FOUND, "Episode has no pages"))
+        }
+        val epNum = extractEpisodeNumber(episodeName)
+        val base = (spec.assetBaseUrl ?: "https://www.peppercarrot.com/0_sources").trimEnd('/')
+        val pageUrls = (1..totalPages).map { page ->
+            val pStr = page.toString().padStart(2, '0')
+            "$base/$episodeName/low-res/${cleanLang}_Pepper-and-Carrot_by-David-Revoy_E${epNum}P${pStr}.jpg"
+        }
+        if (pageUrls.any { !host.isUrlAllowed(it) }) {
+            return ExtensionResult.Failure(ExtensionError(ExtensionErrorCode.DOMAIN_NOT_ALLOWED, "Image URL host is not in allowlist"))
+        }
+        return ExtensionResult.Success(
+            ChapterPayload.ImagePageList(
+                pageUrls = pageUrls,
+                defaultDirection = if (cleanLang == "ar") ReadingDirection.RTL else spec.defaultReadingDirection
+            )
+        )
+    }
+
+    private fun extractEpisodeNumber(name: String): String {
+        val match = Regex("^ep(\\d+)", RegexOption.IGNORE_CASE).find(name)
+        return match?.groupValues?.getOrNull(1)?.padStart(2, '0') ?: "01"
+    }
+
+    private fun formatPepperCarrotTitle(name: String, epNum: String): String {
+        val slug = name.substringAfter('_', name).replace('-', ' ')
+        return "Ep $epNum: $slug"
+    }
+
+    // --- Existing Generic JSON_API & HTML_CSS modes ---
 
     private suspend fun executeJsonSearch(url: String): ExtensionResult<SearchPage> {
         val bodyRes = host.httpGet(url)
@@ -256,6 +696,7 @@ class DeclarativePipelineRuntime(
                 title = title,
                 creator = creator?.takeIf { it.isNotEmpty() },
                 coverUrl = cover,
+                languageTag = spec.defaultLanguageTag,
                 sourcePageUrl = rawLink.takeIf { it.startsWith("https://") }
             )
         }
@@ -268,7 +709,7 @@ class DeclarativePipelineRuntime(
         val title = extractString(obj, m.titlePath) ?: return null
         val creator = m.creatorPath?.let { extractString(obj, it) }
         val summary = m.summaryPath?.let { extractString(obj, it) }
-        val lang = m.languagePath?.let { extractString(obj, it) } ?: "en"
+        val lang = m.languagePath?.let { extractString(obj, it) } ?: spec.defaultLanguageTag
         val genres = m.genresPath?.let { path ->
             (resolvePath(obj, path) as? JsonArray)
                 ?.mapNotNull { (it as? JsonPrimitive)?.contentOrNull?.trim()?.takeIf(String::isNotEmpty) }
@@ -409,6 +850,15 @@ class DeclarativePipelineRuntime(
         return (el as? JsonPrimitive)?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() }
     }
 
+    private fun extractStringOrFirst(root: JsonObject, key: String): String? {
+        val el = root[key] ?: return null
+        return when (el) {
+            is JsonPrimitive -> el.contentOrNull?.trim()?.takeIf { it.isNotEmpty() }
+            is JsonArray -> el.firstNotNullOfOrNull { (it as? JsonPrimitive)?.contentOrNull?.trim()?.takeIf(String::isNotEmpty) }
+            else -> null
+        }
+    }
+
     private fun renderTemplate(template: String, values: Map<String, String>): String {
         var out = template
         values.forEach { (k, v) -> out = out.replace("{$k}", v) }
@@ -418,10 +868,24 @@ class DeclarativePipelineRuntime(
     private fun encodeQueryParam(value: String): String =
         URLEncoder.encode(value, StandardCharsets.UTF_8.name())
 
+    private fun encodePathSegment(value: String): String =
+        URLEncoder.encode(value, StandardCharsets.UTF_8.name()).replace("+", "%20")
+
+    private fun encodeArchivePath(fileName: String): String =
+        fileName.split('/').joinToString("/") { encodePathSegment(it) }
+
     private fun escapeHtml(raw: String): String =
         raw.replace("&", "&amp;")
             .replace("<", "&lt;")
             .replace(">", "&gt;")
+
+    companion object {
+        private val specJson = Json { ignoreUnknownKeys = true }
+
+        fun parseSpec(rawJson: String): Result<DeclarativePipelineSpec> = runCatching {
+            specJson.decodeFromString<DeclarativePipelineSpec>(rawJson)
+        }
+    }
 }
 
 /**

@@ -198,6 +198,19 @@
     <string name="extensions_empty_external_title">لا توجد إضافات خارجية مثبتة</string>
     <string name="extensions_empty_external_msg">أضف مستودع HTTPS وتحقّق منه للوصول إلى إضافات موثقة.</string>
     <string name="extension_version_api">الإصدار %1$s · واجهة %2$d</string>
+    <string name="repos_official_card_title">المستودع الرسمي</string>
+    <string name="repos_official_card_desc">أضف المستودع الرسمي الموقّع لاكتشاف إضافات الكتب العربية والإنجليزية والكوميكس الحر من رابط HTTPS واحد.</string>
+    <string name="repos_official_add_sync">إضافة ومزامنة المستودع الرسمي</string>
+    <string name="ext_cat_arabic_books">الكتب العربية</string>
+    <string name="ext_cat_english_books">الكتب الإنجليزية</string>
+    <string name="ext_cat_manga_manhwa">المانجا والمانهوا</string>
+    <string name="ext_source_label">المصدر: %1$s · النطاقات: %2$s</string>
+    <string name="ext_status_installed">مثبّتة</string>
+    <string name="ext_status_incompatible">غير متوافقة (تتطلب واجهة %1$d)</string>
+    <string name="ext_status_perm_review">التحديث يطلب صلاحيات جديدة — راجعها قبل التحديث</string>
+    <string name="ext_action_install">تثبيت</string>
+    <string name="ext_action_installing">جارٍ التثبيت…</string>
+    <string name="ext_action_update">تحديث</string>
 
     <!-- Download Statuses & Units -->
     <string name="download_status_queued">بالانتظار</string>

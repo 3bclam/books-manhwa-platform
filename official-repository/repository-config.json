@@ -1,0 +1,16 @@
+{
+  "schemaVersion": 1,
+  "repositoryId": "org.booksmanhwa.official",
+  "name": "Books & Manhwa Official Repository",
+  "description": "Signed official repository of open-access, public-domain, and CC-BY 4.0 book and webcomic extensions.",
+  "publisher": {
+    "name": "Books & Manhwa Platform",
+    "website": "https://github.com/3bclam/books-manhwa-platform",
+    "contact": "https://github.com/3bclam/books-manhwa-platform/issues"
+  },
+  "baseUrl": "https://3bclam.github.io/books-manhwa-platform/official/v1/",
+  "healthEndpoint": "https://3bclam.github.io/books-manhwa-platform/official/v1/health.json",
+  "minAppVersionCode": 2,
+  "keyId": "official-2027-01",
+  "publicKeyPath": "official-repository/keys/official-public-key.json"
+}

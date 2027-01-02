@@ -50,6 +50,7 @@ import coil3.compose.AsyncImage
 import com.booksmanhwa.platform.R
 import com.booksmanhwa.platform.core.designsystem.components.StatusPill
 import com.booksmanhwa.platform.core.model.BookFormat
+import com.booksmanhwa.platform.core.model.ContentType
 import com.booksmanhwa.platform.core.model.DownloadItem
 import com.booksmanhwa.platform.core.model.DownloadStatus
 import com.booksmanhwa.platform.extensions.api.ChapterSummary
@@ -184,6 +185,14 @@ fun DetailsScreen(
                                     verticalArrangement = Arrangement.spacedBy(6.dp)
                                 ) {
                                     StatusPill(label = work.languageTag.uppercase())
+                                    if (work.contentType != ContentType.BOOK) {
+                                        StatusPill(
+                                            label = stringResource(
+                                                if (work.contentType == ContentType.MANGA) R.string.category_manga
+                                                else R.string.category_manhwa
+                                            )
+                                        )
+                                    }
                                     work.availableFormats.forEach { fmt ->
                                         StatusPill(
                                             label = when (fmt) {
@@ -283,6 +292,7 @@ fun DetailsScreen(
                     }
 
                     items(work.chapters, key = { it.externalId }) { chapter ->
+                        val isImageChapter = chapter.format == null && work.contentType != ContentType.BOOK
                         Surface(
                             modifier = Modifier.fillMaxWidth(),
                             shape = MaterialTheme.shapes.medium,
@@ -298,13 +308,16 @@ fun DetailsScreen(
                                         text = chapter.title,
                                         style = MaterialTheme.typography.titleSmall
                                     )
-                                    chapter.format?.let { fmt ->
+                                    val subLabel = chapter.format?.let { fmt ->
+                                        when (fmt) {
+                                            BookFormat.EPUB -> "EPUB"
+                                            BookFormat.PDF -> "PDF"
+                                            BookFormat.ONLINE_TEXT -> stringResource(R.string.format_online_text)
+                                        }
+                                    } ?: chapter.languageTag?.uppercase()
+                                    subLabel?.let {
                                         Text(
-                                            text = when (fmt) {
-                                                BookFormat.EPUB -> "EPUB"
-                                                BookFormat.PDF -> "PDF"
-                                                BookFormat.ONLINE_TEXT -> stringResource(R.string.format_online_text)
-                                            },
+                                            text = it,
                                             style = MaterialTheme.typography.labelSmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
@@ -315,7 +328,7 @@ fun DetailsScreen(
                                     horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
                                     verticalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
-                                    if (chapter.format == BookFormat.ONLINE_TEXT) {
+                                    if (chapter.format == BookFormat.ONLINE_TEXT || isImageChapter) {
                                         Button(
                                             enabled = !state.isOpeningChapter,
                                             onClick = { onReadOnline(chapter) }

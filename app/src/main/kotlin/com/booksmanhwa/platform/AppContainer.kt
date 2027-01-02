@@ -17,6 +17,7 @@ import com.booksmanhwa.platform.downloads.WorkManagerDownloadScheduler
 import com.booksmanhwa.platform.extensions.runtime.BuiltInCatalog
 import com.booksmanhwa.platform.extensions.runtime.DeclarativePipelineRuntime
 import com.booksmanhwa.platform.extensions.runtime.HostCapabilityBroker
+import com.booksmanhwa.platform.repository.OfficialRepositoryConfig
 import com.booksmanhwa.platform.repository.RepositorySyncService
 import okhttp3.OkHttpClient
 import java.io.File
@@ -56,8 +57,8 @@ class AndroidStorageStatsProvider(context: Context) : StorageStatsProvider {
 
 /**
  * Manual constructor-injected dependency container (ADR-009 safe reversible default).
- * Wires Room, DataStore, SSRF-safe OkHttp, RepositorySyncService, built-in Gutendex
- * declarative open-access source, and real WorkManager downloads.
+ * Wires Room, DataStore, SSRF-safe OkHttp, pinned official Ed25519 repository sync,
+ * dynamic `.bmext` extension manager, built-in Gutendex fallback source, and WorkManager downloads.
  */
 class AppContainer(context: Context) {
     private val appContext = context.applicationContext
@@ -77,7 +78,12 @@ class AppContainer(context: Context) {
     )
     val repositorySyncService: RepositorySyncService = RepositorySyncService(
         httpExecutor = httpExecutor,
+        officialPinnedPublicKeysBase64 = OfficialRepositoryConfig.PINNED_PUBLIC_KEYS,
         currentAppVersionCode = BuildConfig.VERSION_CODE
+    )
+    val extensionManager: ExtensionManager = ExtensionManager(
+        context = appContext,
+        httpExecutor = httpExecutor
     )
     val gutendexRuntime: DeclarativePipelineRuntime = DeclarativePipelineRuntime(
         descriptor = BuiltInCatalog.gutendexDescriptor,

@@ -1,0 +1,8 @@
+{
+  "keyId": "official-2027-01",
+  "algorithm": "Ed25519",
+  "publicKeyBase64": "ot9C7FRNw8lupkfMvIN7OgT15XOHifNAzy/mX9z92L8=",
+  "fingerprintSha256": "sha256:e8adb04d5fa7c54fdf1d8143dea356709db5e2863f017cbf76f6395ccb534cdf",
+  "createdAt": "2027-01-02T11:27:50Z",
+  "notes": "Public Ed25519 verification key only. Private seed is stored strictly in GitHub Actions Secret OFFICIAL_REPO_ED25519_PRIVATE_KEY and is never committed."
+}
