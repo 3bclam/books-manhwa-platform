@@ -1,0 +1,194 @@
+{
+  "schemaVersion": 1,
+  "repositoryId": "org.booksmanhwa.official",
+  "name": "Books & Manhwa Official Repository",
+  "description": "Signed official repository of open-access, public-domain, and CC-BY 4.0 book and webcomic extensions.",
+  "publisher": {
+    "name": "Books & Manhwa Platform",
+    "website": "https://github.com/3bclam/books-manhwa-platform",
+    "contact": "https://github.com/3bclam/books-manhwa-platform/issues"
+  },
+  "baseUrl": "https://3bclam.github.io/books-manhwa-platform/official/v1/",
+  "healthEndpoint": "https://3bclam.github.io/books-manhwa-platform/official/v1/health.json",
+  "signing": {
+    "algorithm": "Ed25519",
+    "keyId": "official-2027-01",
+    "publicKeyBase64": "ot9C7FRNw8lupkfMvIN7OgT15XOHifNAzy/mX9z92L8="
+  },
+  "generatedAt": "2027-01-02T11:34:44Z",
+  "minAppVersionCode": 2,
+  "extensions": [
+    {
+      "id": "org.booksmanhwa.ext.arabic_wikisource",
+      "name": "Arabic Wikisource",
+      "summary": "Classical and public-domain Arabic books, poetry, and literature from Arabic Wikisource with RTL reading and ws-export EPUB downloads.",
+      "versionName": "1.0.0",
+      "versionCode": 1,
+      "apiVersion": 1,
+      "minAppVersionCode": 2,
+      "runtimeType": "DECLARATIVE_PIPELINE",
+      "contentKinds": [
+        "BOOK_TEXT",
+        "BOOK_EPUB"
+      ],
+      "languages": [
+        "ar"
+      ],
+      "nsfw": false,
+      "deprecated": false,
+      "packageUrl": "https://3bclam.github.io/books-manhwa-platform/official/v1/bundles/org.booksmanhwa.ext.arabic_wikisource-1.0.0.bmext",
+      "sha256": "d7b85125e147d9b44e6fe0b90edc1bf7eee2288e86fd5dd1ffe537a84cd15218",
+      "sizeBytes": 1451,
+      "permissions": {
+        "networkDomains": [
+          "ar.wikisource.org",
+          "ws-export.wmcloud.org"
+        ],
+        "capabilities": [
+          "NETWORK_HTTPS",
+          "HTML_PARSE_HOST"
+        ]
+      },
+      "bundleSignatureBase64": "puD0buj1vXbOUT0E796LDuxPCyD44Z0sNrfFeN83uBemjd94SVHBnvC+ILkGDF2IBJJ1+uELgKv7SZQh0cmNBw=="
+    },
+    {
+      "id": "org.booksmanhwa.ext.archive_arabic_pd",
+      "name": "Archive.org Arabic (Public Domain)",
+      "summary": "Public-domain Arabic EPUB and PDF books from Internet Archive, filtered strictly to publicdomain licenses without DRM or borrowing gates.",
+      "versionName": "1.0.0",
+      "versionCode": 1,
+      "apiVersion": 1,
+      "minAppVersionCode": 2,
+      "runtimeType": "DECLARATIVE_PIPELINE",
+      "contentKinds": [
+        "BOOK_EPUB",
+        "BOOK_PDF"
+      ],
+      "languages": [
+        "ar"
+      ],
+      "nsfw": false,
+      "deprecated": false,
+      "packageUrl": "https://3bclam.github.io/books-manhwa-platform/official/v1/bundles/org.booksmanhwa.ext.archive_arabic_pd-1.0.0.bmext",
+      "sha256": "289a2d7045915465a7aff67dd8f5b30efd3e86986aee068f744aaa15552cfdf9",
+      "sizeBytes": 1497,
+      "permissions": {
+        "networkDomains": [
+          "archive.org",
+          "*.archive.org"
+        ],
+        "capabilities": [
+          "NETWORK_HTTPS",
+          "HTML_PARSE_HOST"
+        ]
+      },
+      "bundleSignatureBase64": "jOrWdc+aml5d8AKeYMmfhf9zMGYvJogedK5rUMnnHDUw0Zh6aXprjoK3e29imN41ZiGho7LlzTFluAn+Hx9LCw=="
+    },
+    {
+      "id": "org.booksmanhwa.ext.archive_gutenberg_en",
+      "name": "Archive.org Gutenberg (English)",
+      "summary": "Fast public-domain English Project Gutenberg mirror hosted on Internet Archive with EPUB, PDF, and plain-text downloads.",
+      "versionName": "1.0.0",
+      "versionCode": 1,
+      "apiVersion": 1,
+      "minAppVersionCode": 2,
+      "runtimeType": "DECLARATIVE_PIPELINE",
+      "contentKinds": [
+        "BOOK_EPUB",
+        "BOOK_PDF",
+        "BOOK_TEXT"
+      ],
+      "languages": [
+        "en"
+      ],
+      "nsfw": false,
+      "deprecated": false,
+      "packageUrl": "https://3bclam.github.io/books-manhwa-platform/official/v1/bundles/org.booksmanhwa.ext.archive_gutenberg_en-1.0.0.bmext",
+      "sha256": "3f81f188b089f1d37839dccc861817ae48c89d08dadb1c40509bbeadba537bb7",
+      "sizeBytes": 1466,
+      "permissions": {
+        "networkDomains": [
+          "archive.org",
+          "*.archive.org"
+        ],
+        "capabilities": [
+          "NETWORK_HTTPS",
+          "HTML_PARSE_HOST"
+        ]
+      },
+      "bundleSignatureBase64": "VNgvV3r0PFcBQ25E/iO9xwufvgJ68cgnuDL4NLS+23VIcfSWNFROIVg4/Dc2dTj7epQbtrStRuH4Z9qRwvUGBA=="
+    },
+    {
+      "id": "org.booksmanhwa.ext.english_gutenberg",
+      "name": "Project Gutenberg (Gutendex)",
+      "summary": "English public-domain classic books via the Gutendex API with EPUB downloads, HTML reading, and book covers.",
+      "versionName": "1.0.0",
+      "versionCode": 1,
+      "apiVersion": 1,
+      "minAppVersionCode": 2,
+      "runtimeType": "DECLARATIVE_PIPELINE",
+      "contentKinds": [
+        "BOOK_EPUB",
+        "BOOK_TEXT"
+      ],
+      "languages": [
+        "en"
+      ],
+      "nsfw": false,
+      "deprecated": false,
+      "packageUrl": "https://3bclam.github.io/books-manhwa-platform/official/v1/bundles/org.booksmanhwa.ext.english_gutenberg-1.0.0.bmext",
+      "sha256": "013e3f9f37d3a24c1e19964e95b2cedfdd8feb5c566161c298e5ee8a952e62f3",
+      "sizeBytes": 1325,
+      "permissions": {
+        "networkDomains": [
+          "gutendex.com",
+          "gutenberg.org",
+          "*.gutenberg.org"
+        ],
+        "capabilities": [
+          "NETWORK_HTTPS",
+          "HTML_PARSE_HOST"
+        ]
+      },
+      "bundleSignatureBase64": "3idGaevb0BePyUepC/Pbz9fDwn/fVdn/Oyeg5CiMJdCNcHc8i18aiSR7v1Ese3fpzYo6rI4aGn/n5L2rwr6aCQ=="
+    },
+    {
+      "id": "org.booksmanhwa.ext.peppercarrot_comics",
+      "name": "Pepper&Carrot (CC-BY 4.0 Webcomic)",
+      "summary": "Open-source illustrated webcomic by David Revoy (CC-BY 4.0) with 39 English and 8 Arabic RTL episodes, covers, and vertical/paged reading.",
+      "versionName": "1.0.0",
+      "versionCode": 1,
+      "apiVersion": 1,
+      "minAppVersionCode": 2,
+      "runtimeType": "DECLARATIVE_PIPELINE",
+      "contentKinds": [
+        "MANHWA",
+        "MANGA"
+      ],
+      "languages": [
+        "en",
+        "ar"
+      ],
+      "nsfw": false,
+      "deprecated": false,
+      "packageUrl": "https://3bclam.github.io/books-manhwa-platform/official/v1/bundles/org.booksmanhwa.ext.peppercarrot_comics-1.0.0.bmext",
+      "sha256": "769c91e2f9d0b3632dab350d40eb2c34f97c6fe61aa3a8b4e4de4f47ceadc30c",
+      "sizeBytes": 1386,
+      "permissions": {
+        "networkDomains": [
+          "www.peppercarrot.com"
+        ],
+        "capabilities": [
+          "NETWORK_HTTPS"
+        ]
+      },
+      "bundleSignatureBase64": "ysJLQQMteYMoqmsR0YyRN6Ov7TobvDMpSVT9vVg0+who8DaoS97kbT0N6afh8v4MoTFnQsUHqDqxB8kQKMl8Aw=="
+    }
+  ],
+  "signature": {
+    "algorithm": "Ed25519",
+    "keyId": "official-2027-01",
+    "canonicalization": "RFC8785-JCS",
+    "sigBase64": "TsjgemD67Fr94PvXLa3vxX3REqIskupxuGeOeAkRNP7fqVz6kwu8bJNroGN7RoZSmfTx+2Ldh/8LQzFdO57pAg=="
+  }
+}
