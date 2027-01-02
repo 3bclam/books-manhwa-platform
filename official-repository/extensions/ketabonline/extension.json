@@ -1,0 +1,38 @@
+{
+  "manifestVersion": 1,
+  "id": "org.booksmanhwa.ext.ketabonline",
+  "name": "جامع الكتب الإسلامية",
+  "description": "فهرسة وبحث في كتب جامع الكتب الإسلامية، مع فتح صفحة الكتاب الأصلية على الموقع. القراءة داخل التطبيق غير مفعّلة في هذا الإصدار.",
+  "versionName": "0.1.0",
+  "versionCode": 1,
+  "apiVersion": 1,
+  "minAppVersionCode": 2,
+  "runtimeType": "DECLARATIVE_PIPELINE",
+  "entrypoint": "pipeline.json",
+  "contentKinds": [
+    "BOOK_TEXT"
+  ],
+  "languages": [
+    "ar"
+  ],
+  "supportsSearch": true,
+  "supportsCatalogFeeds": false,
+  "supportsLatest": false,
+  "defaultReadingDirection": "RTL",
+  "rateLimit": {
+    "maxRequestsPerMinute": 12,
+    "maxConcurrentRequests": 1
+  },
+  "permissions": {
+    "networkDomains": [
+      "backend.ketabonline.com"
+    ],
+    "capabilities": [
+      "NETWORK_HTTPS"
+    ]
+  },
+  "author": {
+    "name": "Books & Manhwa Platform",
+    "url": "https://github.com/3bclam/books-manhwa-platform"
+  }
+}
