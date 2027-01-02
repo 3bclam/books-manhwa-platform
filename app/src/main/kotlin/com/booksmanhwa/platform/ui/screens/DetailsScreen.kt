@@ -289,25 +289,32 @@ fun DetailsScreen(
                             color = MaterialTheme.colorScheme.surfaceContainerLow,
                             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
                         ) {
-                            Row(
-                                modifier = Modifier.padding(14.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween
+                            Column(
+                                modifier = Modifier.fillMaxWidth().padding(14.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
-                                Column(modifier = Modifier.weight(1f)) {
+                                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                     Text(
                                         text = chapter.title,
                                         style = MaterialTheme.typography.titleSmall
                                     )
-                                    chapter.format?.let {
+                                    chapter.format?.let { fmt ->
                                         Text(
-                                            text = it.name,
+                                            text = when (fmt) {
+                                                BookFormat.EPUB -> "EPUB"
+                                                BookFormat.PDF -> "PDF"
+                                                BookFormat.ONLINE_TEXT -> stringResource(R.string.format_online_text)
+                                            },
                                             style = MaterialTheme.typography.labelSmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
                                     }
                                 }
-                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                FlowRow(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
                                     if (chapter.format == BookFormat.ONLINE_TEXT) {
                                         Button(
                                             enabled = !state.isOpeningChapter,

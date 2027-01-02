@@ -74,12 +74,21 @@ abstract class BooksManhwaDatabase : RoomDatabase() {
             }
         }
 
+        @Volatile
+        private var instance: BooksManhwaDatabase? = null
+
+        /**
+         * Returns the process-wide Room database singleton so UI observers and background
+         * WorkManager workers share a single Room invalidation tracker.
+         */
         fun create(context: Context): BooksManhwaDatabase {
-            return Room.databaseBuilder(
-                context.applicationContext,
-                BooksManhwaDatabase::class.java,
-                DB_NAME
-            ).addMigrations(MIGRATION_1_2).build()
+            return instance ?: synchronized(this) {
+                instance ?: Room.databaseBuilder(
+                    context.applicationContext,
+                    BooksManhwaDatabase::class.java,
+                    DB_NAME
+                ).addMigrations(MIGRATION_1_2).build().also { instance = it }
+            }
         }
     }
 }
