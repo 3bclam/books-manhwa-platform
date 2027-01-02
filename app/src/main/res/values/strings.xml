@@ -76,7 +76,7 @@
     <string name="discover_no_results_msg">No results matched “%1$s”. Try another title or author.</string>
     <string name="discover_ready_title">Ready to search</string>
     <string name="discover_ready_msg">Type any title or author above to query Project Gutenberg (Gutendex) over HTTPS.</string>
-    <string name="discover_try_sample">Try “adventure”</string>
+    <string name="discover_try_sample">Try “pride”</string>
     <string name="discover_repositories_short">Repositories</string>
     <string name="discover_filters_title">Active filters</string>
     <string name="discover_no_sources">No installed sources</string>

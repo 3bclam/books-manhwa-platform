@@ -76,7 +76,7 @@
     <string name="discover_no_results_msg">لم نعثر على نتائج لـ «%1$s». جرّب عنوانًا أو اسم مؤلف آخر.</string>
     <string name="discover_ready_title">جاهز للبحث</string>
     <string name="discover_ready_msg">اكتب اسم كتاب أو مؤلف بالأعلى للبحث المباشر عبر HTTPS في Gutendex.</string>
-    <string name="discover_try_sample">جرّب «adventure»</string>
+    <string name="discover_try_sample">جرّب «pride»</string>
     <string name="discover_repositories_short">المستودعات</string>
     <string name="discover_filters_title">عوامل التصفية النشطة</string>
     <string name="discover_no_sources">لا توجد مصادر مثبتة</string>

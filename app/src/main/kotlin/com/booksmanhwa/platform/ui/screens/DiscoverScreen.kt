@@ -360,7 +360,7 @@ fun DiscoverScreen(
                             horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
                             OutlinedButton(
-                                onClick = { onSubmitSearch("adventure") },
+                                onClick = { onSubmitSearch("pride") },
                                 modifier = Modifier.weight(1f)
                             ) {
                                 Text(stringResource(R.string.discover_try_sample), maxLines = 1)
