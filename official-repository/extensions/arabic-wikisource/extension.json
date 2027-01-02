@@ -1,0 +1,30 @@
+{
+  "manifestVersion": 1,
+  "id": "org.booksmanhwa.ext.arabic_wikisource",
+  "name": "Arabic Wikisource",
+  "description": "Classical and public-domain Arabic books, poetry, and literature from Arabic Wikisource with RTL reading and ws-export EPUB downloads.",
+  "versionName": "1.0.0",
+  "versionCode": 1,
+  "apiVersion": 1,
+  "minAppVersionCode": 2,
+  "runtimeType": "DECLARATIVE_PIPELINE",
+  "entrypoint": "pipeline.json",
+  "contentKinds": ["BOOK_TEXT", "BOOK_EPUB"],
+  "languages": ["ar"],
+  "supportsSearch": true,
+  "supportsCatalogFeeds": false,
+  "supportsLatest": false,
+  "defaultReadingDirection": "RTL",
+  "rateLimit": {
+    "maxRequestsPerMinute": 30,
+    "maxConcurrentRequests": 2
+  },
+  "permissions": {
+    "networkDomains": ["ar.wikisource.org", "ws-export.wmcloud.org"],
+    "capabilities": ["NETWORK_HTTPS", "HTML_PARSE_HOST"]
+  },
+  "author": {
+    "name": "Books & Manhwa Platform",
+    "url": "https://github.com/3bclam/books-manhwa-platform"
+  }
+}

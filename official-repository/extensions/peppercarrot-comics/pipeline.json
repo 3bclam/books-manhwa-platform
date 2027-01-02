@@ -1,0 +1,8 @@
+{
+  "mode": "PEPPER_CARROT_COMIC",
+  "searchUrlTemplate": "https://www.peppercarrot.com/0_sources/episodes.json",
+  "contentType": "MANHWA",
+  "defaultReadingDirection": "VERTICAL_STRIP",
+  "defaultLanguageTag": "en",
+  "assetBaseUrl": "https://www.peppercarrot.com/0_sources"
+}

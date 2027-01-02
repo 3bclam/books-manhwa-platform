@@ -21,9 +21,12 @@ import com.booksmanhwa.platform.core.model.DownloadStatus
 import com.booksmanhwa.platform.core.model.ExtensionRecord
 import com.booksmanhwa.platform.core.model.ExtensionRuntimeType
 import com.booksmanhwa.platform.core.model.ReadingDirection
+import com.booksmanhwa.platform.core.model.ReadingHistoryEntry
 import com.booksmanhwa.platform.core.model.RepositoryHealth
 import com.booksmanhwa.platform.core.model.RepositoryRecord
 import com.booksmanhwa.platform.core.model.RepositoryTier
+import com.booksmanhwa.platform.core.model.SavedNote
+import com.booksmanhwa.platform.core.model.SavedQuote
 import com.booksmanhwa.platform.core.model.SearchHistoryItem
 import com.booksmanhwa.platform.core.model.Series
 import com.booksmanhwa.platform.core.model.ThemeMode
@@ -31,6 +34,9 @@ import com.booksmanhwa.platform.core.model.UnifiedLibraryItem
 import com.booksmanhwa.platform.core.model.UserCollection
 import com.booksmanhwa.platform.database.preferences.SettingsRepository
 import com.booksmanhwa.platform.database.repository.LibraryRepository
+import com.booksmanhwa.platform.database.repository.SaveQuoteResult
+import com.booksmanhwa.platform.reader.epub.ReaderSelectionAction
+import com.booksmanhwa.platform.core.model.ReaderTextAnchor
 import com.booksmanhwa.platform.extensions.api.ChapterPayload
 import com.booksmanhwa.platform.extensions.api.ExtensionDescriptor
 import com.booksmanhwa.platform.extensions.api.ExtensionPermissions
@@ -309,6 +315,20 @@ class AppViewModelTest {
         viewModel.removeRepository(repo.repoId)
         drainAll()
         assertTrue(viewModel.uiState.value.repositories.isEmpty())
+
+        // Entering the official manifest URL manually must promote to OFFICIAL tier & fixed ID.
+        var officialAdded = false
+        viewModel.addExternalRepository(
+            "Books & Manhwa Official",
+            com.booksmanhwa.platform.repository.OfficialRepositoryConfig.MANIFEST_URL,
+            onError = {},
+            onSuccess = { officialAdded = true }
+        )
+        drainAll()
+        assertTrue(officialAdded)
+        val official = viewModel.uiState.value.repositories.first()
+        assertEquals(RepositoryTier.OFFICIAL, official.tier)
+        assertEquals(com.booksmanhwa.platform.repository.OfficialRepositoryConfig.REPOSITORY_ID, official.repoId)
     }
 
     @Test
@@ -363,6 +383,47 @@ class AppViewModelTest {
         assertEquals(32f, settings.epubFontSizeSp, 0.001f)
         assertEquals(1.2f, settings.epubLineHeight, 0.001f)
         assertEquals(StorageSnapshot(1024L, 4096L), viewModel.uiState.value.storage)
+    }
+
+    @Test
+    fun quotesAndNotesPersistDeduplicateEditAndDeleteThroughViewModel() = runTest(mainTestDispatcher) {
+        startCollecting()
+        drainAll()
+
+        val spec = ReaderLaunchSpec.Epub("book_1", ContentType.BOOK, "Meditations", inlinePlainText = "Waste no more time arguing.", author = "Marcus Aurelius")
+        val sel = ReaderSelectionAction(
+            selectedText = "Waste no more time arguing.",
+            chapterIndex = 0,
+            chapterTitle = "Book X",
+            anchor = ReaderTextAnchor(0, 0, 26, 0, "Waste no more time arguing."),
+            isRtl = false
+        )
+        viewModel.saveReaderQuote(spec, sel)
+        drainAll()
+        assertEquals(1, viewModel.uiState.value.quotes.size)
+
+        // Duplicate quote is rejected cleanly
+        viewModel.saveReaderQuote(spec, sel)
+        drainAll()
+        assertEquals(1, viewModel.uiState.value.quotes.size)
+
+        viewModel.saveReaderNote(spec, sel, "Apply daily.")
+        drainAll()
+        val note = viewModel.uiState.value.notes.single()
+        assertEquals("Apply daily.", note.noteText)
+
+        viewModel.updateNote(note.noteId, "Apply every morning.")
+        drainAll()
+        assertEquals("Apply every morning.", viewModel.uiState.value.notes.single().noteText)
+
+        val highlights = viewModel.highlightsForItem("book_1")
+        assertEquals(2, highlights.size)
+
+        viewModel.deleteQuote(viewModel.uiState.value.quotes.single().quoteId)
+        viewModel.deleteNote(note.noteId)
+        drainAll()
+        assertTrue(viewModel.uiState.value.quotes.isEmpty())
+        assertTrue(viewModel.uiState.value.notes.isEmpty())
     }
 
     @Test(expected = IllegalArgumentException::class)
@@ -451,10 +512,14 @@ class AppViewModelTest {
         val downloadsFlow = MutableStateFlow<List<DownloadItem>>(emptyList())
         val reposFlow = MutableStateFlow<List<RepositoryRecord>>(emptyList())
         val extensionsFlow = MutableStateFlow<List<ExtensionRecord>>(emptyList())
+        val quotesFlow = MutableStateFlow<List<SavedQuote>>(emptyList())
+        val notesFlow = MutableStateFlow<List<SavedNote>>(emptyList())
+        val readingHistoryFlow = MutableStateFlow<List<ReadingHistoryEntry>>(emptyList())
         val books = HashMap<String, Book>()
         private var nextHistoryId = 1L
 
         override fun observeLibraryItems(): Flow<List<UnifiedLibraryItem>> = libraryFlow
+        override fun observeReadingHistory(): Flow<List<ReadingHistoryEntry>> = readingHistoryFlow
         override fun observeCollections(): Flow<List<UserCollection>> = collectionsFlow
 
         override suspend fun createCollection(name: String): AppResult<Unit> {
@@ -483,6 +548,40 @@ class AppViewModelTest {
             contentType: ContentType, itemId: String, chapterId: String?, locatorJson: String, percentComplete: Float
         ) {}
         override suspend fun getLatestProgressPercent(contentType: ContentType, itemId: String): Float = 0f
+
+        override fun observeQuotes(): Flow<List<SavedQuote>> = quotesFlow
+        override fun observeQuotesForItem(itemId: String): Flow<List<SavedQuote>> = MutableStateFlow(quotesFlow.value.filter { it.itemId == itemId })
+        override suspend fun addQuote(
+            contentType: ContentType, itemId: String, bookTitle: String, author: String?,
+            chapterIndex: Int, chapterTitle: String?, locatorJson: String, selectedText: String, isRtl: Boolean
+        ): SaveQuoteResult {
+            val hash = "${itemId}|${chapterIndex}|${ArabicNormalizer.normalize(selectedText).lowercase()}"
+            val existing = quotesFlow.value.firstOrNull { it.normalizedHash == hash }
+            if (existing != null) return SaveQuoteResult.Duplicate(existing)
+            val q = SavedQuote("qt_${quotesFlow.value.size + 1}", contentType, itemId, bookTitle, author, chapterIndex, chapterTitle, locatorJson, selectedText.trim(), hash, isRtl, 100L)
+            quotesFlow.value = listOf(q) + quotesFlow.value
+            return SaveQuoteResult.Saved(q)
+        }
+        override suspend fun deleteQuote(quoteId: String) {
+            quotesFlow.value = quotesFlow.value.filterNot { it.quoteId == quoteId }
+        }
+
+        override fun observeNotes(): Flow<List<SavedNote>> = notesFlow
+        override fun observeNotesForItem(itemId: String): Flow<List<SavedNote>> = MutableStateFlow(notesFlow.value.filter { it.itemId == itemId })
+        override suspend fun addNote(
+            contentType: ContentType, itemId: String, bookTitle: String, author: String?,
+            chapterIndex: Int, chapterTitle: String?, locatorJson: String, selectedText: String, noteText: String, isRtl: Boolean
+        ): SavedNote {
+            val n = SavedNote("nt_${notesFlow.value.size + 1}", contentType, itemId, bookTitle, author, chapterIndex, chapterTitle, locatorJson, selectedText.trim(), noteText.trim(), isRtl, 100L, 100L)
+            notesFlow.value = listOf(n) + notesFlow.value
+            return n
+        }
+        override suspend fun updateNote(noteId: String, noteText: String) {
+            notesFlow.value = notesFlow.value.map { if (it.noteId == noteId) it.copy(noteText = noteText.trim(), updatedAtEpochMs = 200L) else it }
+        }
+        override suspend fun deleteNote(noteId: String) {
+            notesFlow.value = notesFlow.value.filterNot { it.noteId == noteId }
+        }
 
         override fun observeSearchHistory(limit: Int): Flow<List<SearchHistoryItem>> = historyFlow
 
@@ -529,16 +628,21 @@ class AppViewModelTest {
 
         override fun observeRepositories(): Flow<List<RepositoryRecord>> = reposFlow
 
-        override suspend fun addExternalRepository(name: String, rawUrl: String): AppResult<RepositoryRecord> {
+        override suspend fun addExternalRepository(
+            name: String,
+            rawUrl: String,
+            tier: RepositoryTier,
+            fixedRepoId: String?
+        ): AppResult<RepositoryRecord> {
             val valid = when (val res = InputValidators.validateRepositoryUrl(rawUrl)) {
                 is UrlValidationResult.Invalid -> return AppResult.Failure(AppError.Validation(res.reason, AppErrorCode.URL_MALFORMED))
                 is UrlValidationResult.Valid -> res.normalizedUrl
             }
-            val repoId = ContentIdentity.computeStableRepoId(valid)
+            val repoId = fixedRepoId?.takeIf { it.isNotBlank() } ?: ContentIdentity.computeStableRepoId(valid)
             if (reposFlow.value.any { it.repoId == repoId }) {
                 return AppResult.Failure(AppError.Conflict("Already exists", AppErrorCode.REPO_DUPLICATE))
             }
-            val rec = RepositoryRecord(repoId, name.trim(), valid, RepositoryTier.EXTERNAL, null, null, true, RepositoryHealth.UNKNOWN, null, null, 1L)
+            val rec = RepositoryRecord(repoId, name.trim(), valid, tier, null, null, true, RepositoryHealth.UNKNOWN, null, null, 1L)
             reposFlow.value = reposFlow.value + rec
             return AppResult.Success(rec)
         }
@@ -579,6 +683,10 @@ class AppViewModelTest {
 
         override suspend fun setExtensionEnabled(extensionId: String, enabled: Boolean) {
             extensionsFlow.value = extensionsFlow.value.map { if (it.extensionId == extensionId) it.copy(isEnabled = enabled) else it }
+        }
+
+        override suspend fun deleteExtension(extensionId: String) {
+            extensionsFlow.value = extensionsFlow.value.filterNot { it.extensionId == extensionId }
         }
     }
 }

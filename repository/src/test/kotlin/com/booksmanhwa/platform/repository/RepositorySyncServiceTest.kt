@@ -5,6 +5,7 @@ import com.booksmanhwa.platform.core.model.RepositoryTier
 import com.booksmanhwa.platform.core.network.AddressPolicy
 import com.booksmanhwa.platform.core.network.BoundedRedirectExecutor
 import com.booksmanhwa.platform.core.network.SafeHttpClientFactory
+import com.booksmanhwa.platform.core.security.Ed25519SignatureVerifier
 import com.booksmanhwa.platform.core.security.JsonCanonicalizer
 import com.booksmanhwa.platform.core.security.StreamingSha256Digest
 import com.booksmanhwa.platform.extensions.api.ExtensionCapability
@@ -35,9 +36,10 @@ class RepositorySyncServiceTest {
         keyPair: Ed25519Sign.KeyPair,
         repoId: String = "official.books",
         versionCode: Int = 2,
+        apiVersion: Int = 1,
         domains: List<String> = listOf("gutendex.com"),
         capabilities: List<String> = listOf("NETWORK_HTTPS"),
-        bundleBytes: ByteArray = buildSampleBundle("org.booksmanhwa.sample", versionCode, domains, capabilities),
+        bundleBytes: ByteArray = buildSampleBundle("org.booksmanhwa.sample", versionCode, apiVersion, domains, capabilities),
         bundleSignerKeyPair: Ed25519Sign.KeyPair = keyPair
     ): Pair<String, ByteArray> {
         val pubB64 = Base64.getEncoder().encodeToString(keyPair.publicKey)
@@ -61,7 +63,7 @@ class RepositorySyncServiceTest {
                 "name": "Sample Books",
                 "versionName": "1.$versionCode.0",
                 "versionCode": $versionCode,
-                "apiVersion": 1,
+                "apiVersion": $apiVersion,
                 "runtimeType": "DECLARATIVE_PIPELINE",
                 "contentKinds": ["BOOK_EPUB"],
                 "languages": ["en", "ar"],
@@ -82,6 +84,7 @@ class RepositorySyncServiceTest {
     private fun buildSampleBundle(
         id: String,
         versionCode: Int,
+        apiVersion: Int,
         domains: List<String>,
         capabilities: List<String>
     ): ByteArray {
@@ -94,7 +97,7 @@ class RepositorySyncServiceTest {
               "name": "Sample Books",
               "versionName": "1.$versionCode.0",
               "versionCode": $versionCode,
-              "apiVersion": 1,
+              "apiVersion": $apiVersion,
               "runtimeType": "DECLARATIVE_PIPELINE",
               "entrypoint": "pipeline.json",
               "contentKinds": ["BOOK_EPUB"],
@@ -103,7 +106,7 @@ class RepositorySyncServiceTest {
               "author": { "name": "Tester" }
             }
         """.trimIndent().toByteArray(StandardCharsets.UTF_8)
-        val pipeline = """{"mode":"JSON_API","searchUrlTemplate":"https://gutendex.com/books?search={query}"}"""
+        val pipeline = """{"mode":"JSON_API","searchUrlTemplate":"https://gutendex.com/books/?search={query}"}"""
             .toByteArray(StandardCharsets.UTF_8)
 
         val baos = ByteArrayOutputStream()
@@ -139,32 +142,32 @@ class RepositorySyncServiceTest {
     }
 
     @Test
+    fun officialRepositoryConfigPinnedKeyMatchesFingerprintAndUrl() {
+        assertTrue(Ed25519SignatureVerifier.isValidPublicKeyBase64(OfficialRepositoryConfig.PINNED_PUBLIC_KEY_BASE64))
+        assertEquals(
+            OfficialRepositoryConfig.KEY_FINGERPRINT_SHA256,
+            Ed25519SignatureVerifier.keyFingerprintSha256(OfficialRepositoryConfig.PINNED_PUBLIC_KEY_BASE64)
+        )
+        assertTrue(OfficialRepositoryConfig.isOfficialManifestUrl(OfficialRepositoryConfig.MANIFEST_URL))
+        assertTrue(OfficialRepositoryConfig.isOfficialManifestUrl("HTTPS://3BCLAM.GITHUB.IO/books-manhwa-platform/official/v1/repository.json/"))
+        assertFalse(OfficialRepositoryConfig.isOfficialManifestUrl("https://evil.example.org/repository.json"))
+    }
+
+    @Test
     fun officialRepoSyncVerifiesSignatureSupportsEtagAndDetectsTampering() = runTest {
         val (server, executor, url) = loopbackExecutor()
         try {
             val keyPair = Ed25519Sign.KeyPair.newKeyPair()
+            val otherKey = Ed25519Sign.KeyPair.newKeyPair()
             val pubB64 = Base64.getEncoder().encodeToString(keyPair.publicKey)
             val (manifestJson, bundleBytes) = signedManifestJson(keyPair)
+            val (wrongSignerManifest, wrongSignerBundle) = signedManifestJson(keyPair, bundleSignerKeyPair = otherKey)
 
-            server.enqueue(
-                MockResponse.Builder()
-                    .code(200)
-                    .addHeader("ETag", "\"v1\"")
-                    .body(manifestJson)
-                    .build()
-            )
-            server.enqueue(
-                MockResponse.Builder()
-                    .code(304)
-                    .addHeader("ETag", "\"v1\"")
-                    .build()
-            )
-            server.enqueue(
-                MockResponse.Builder()
-                    .code(200)
-                    .body(manifestJson.replace("Sample Books", "Evil Books"))
-                    .build()
-            )
+            server.enqueue(MockResponse.Builder().code(200).addHeader("ETag", "\"v1\"").body(manifestJson).build())
+            server.enqueue(MockResponse.Builder().code(304).addHeader("ETag", "\"v1\"").build())
+            server.enqueue(MockResponse.Builder().code(200).body(manifestJson.replace("Sample Books", "Evil Books")).build())
+            server.enqueue(MockResponse.Builder().code(200).body("""{"status":"ok"}""").build())
+            server.enqueue(MockResponse.Builder().code(503).build())
 
             val service = RepositorySyncService(executor, officialPinnedPublicKeysBase64 = setOf(pubB64))
             val res1 = service.syncRepository(RepositoryTrustState(url, RepositoryTier.OFFICIAL))
@@ -179,17 +182,25 @@ class RepositorySyncServiceTest {
             val res3 = service.syncRepository(RepositoryTrustState(url, RepositoryTier.OFFICIAL))
             assertTrue(res3 is RepositorySyncResult.Failed && res3.health == RepositoryHealth.SIGNATURE_MISMATCH)
 
+            val healthUrl = url.replace("repository.json", "health.json")
+            assertEquals(RepositoryHealth.HEALTHY, service.checkHealthEndpoint(healthUrl))
+            assertEquals(RepositoryHealth.DEGRADED, service.checkHealthEndpoint(healthUrl))
+
             val entry = verified.manifest.extensions.first()
             assertTrue(service.verifyExtensionBundle(bundleBytes, entry, pubB64) is BundleVerificationResult.Verified)
             val tamperedBundle = bundleBytes.copyOf().also { it[it.lastIndex] = (it[it.lastIndex].toInt() xor 0xFF).toByte() }
             assertTrue(service.verifyExtensionBundle(tamperedBundle, entry, pubB64) is BundleVerificationResult.Rejected)
+
+            // Reject invalid bundle signature even when SHA-256 matches index entry.
+            val wrongVerified = service.verifyManifestJson(wrongSignerManifest, RepositoryTrustState(url, RepositoryTier.OFFICIAL), null) as RepositorySyncResult.Verified
+            assertTrue(service.verifyExtensionBundle(wrongSignerBundle, wrongVerified.manifest.extensions.first(), pubB64) is BundleVerificationResult.Rejected)
         } finally {
             server.close()
         }
     }
 
     @Test
-    fun externalRepoRequiresTofuAndRejectsKeyRotationAndFlagsEscalationAndRollback() = runTest {
+    fun externalRepoRequiresTofuAndRejectsKeyRotationAndFlagsIncompatibleApiAndEscalation() = runTest {
         val (server, executor, url) = loopbackExecutor()
         try {
             val keyA = Ed25519Sign.KeyPair.newKeyPair()
@@ -203,6 +214,7 @@ class RepositorySyncServiceTest {
                 capabilities = listOf("NETWORK_HTTPS", "EXTENSION_KV_STORE")
             )
             val (manifestB, _) = signedManifestJson(keyPair = keyB, repoId = "community.repo", versionCode = 1)
+            val (futureApiManifest, _) = signedManifestJson(keyPair = keyA, repoId = "community.repo", versionCode = 4, apiVersion = 99)
 
             val service = RepositorySyncService(executor, currentAppVersionCode = 1)
             val tofu = service.verifyManifestJson(manifestA, RepositoryTrustState(url, RepositoryTier.EXTERNAL), null)
@@ -221,6 +233,9 @@ class RepositorySyncServiceTest {
             assertTrue(eval.isUpdateAvailable)
             assertFalse(eval.isRollbackBlocked)
             assertTrue(eval.requiresPermissionReview)
+
+            val futureVerified = service.verifyManifestJson(futureApiManifest, pinnedState, null) as RepositorySyncResult.Verified
+            assertFalse(futureVerified.extensionEvaluations.first().isCompatible)
 
             val rotated = service.verifyManifestJson(manifestB, pinnedState, null)
             assertTrue(rotated is RepositorySyncResult.Failed && rotated.health == RepositoryHealth.SIGNATURE_MISMATCH)

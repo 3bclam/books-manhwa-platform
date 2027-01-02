@@ -1,0 +1,10 @@
+{
+  "mode": "WIKISOURCE_ARABIC",
+  "searchUrlTemplate": "https://ar.wikisource.org/w/api.php?action=query&list=search&srsearch={query}&srnamespace=0&srlimit=20&sroffset={offset}&format=json",
+  "detailsUrlTemplate": "https://ar.wikisource.org/w/api.php?action=parse&page={id}&prop=text|displaytitle&format=json",
+  "epubExportUrlTemplate": "https://ws-export.wmcloud.org/?lang=ar&format=epub&page={id}",
+  "contentType": "BOOK",
+  "defaultReadingDirection": "RTL",
+  "defaultLanguageTag": "ar",
+  "assetBaseUrl": "https://ar.wikisource.org"
+}

@@ -1,0 +1,30 @@
+{
+  "manifestVersion": 1,
+  "id": "org.booksmanhwa.ext.archive_arabic_pd",
+  "name": "Archive.org Arabic (Public Domain)",
+  "description": "Public-domain Arabic EPUB and PDF books from Internet Archive, filtered strictly to publicdomain licenses without DRM or borrowing gates.",
+  "versionName": "1.0.0",
+  "versionCode": 1,
+  "apiVersion": 1,
+  "minAppVersionCode": 2,
+  "runtimeType": "DECLARATIVE_PIPELINE",
+  "entrypoint": "pipeline.json",
+  "contentKinds": ["BOOK_EPUB", "BOOK_PDF"],
+  "languages": ["ar"],
+  "supportsSearch": true,
+  "supportsCatalogFeeds": false,
+  "supportsLatest": false,
+  "defaultReadingDirection": "RTL",
+  "rateLimit": {
+    "maxRequestsPerMinute": 20,
+    "maxConcurrentRequests": 2
+  },
+  "permissions": {
+    "networkDomains": ["archive.org", "*.archive.org"],
+    "capabilities": ["NETWORK_HTTPS", "HTML_PARSE_HOST"]
+  },
+  "author": {
+    "name": "Books & Manhwa Platform",
+    "url": "https://github.com/3bclam/books-manhwa-platform"
+  }
+}

@@ -9,6 +9,7 @@ kotlin {
 
 dependencies {
     api(project(":core:model"))
+    implementation(project(":core:common"))
     implementation(project(":core:network"))
     api(project(":core:security"))
     api(project(":extensions:api"))

@@ -1,0 +1,8 @@
+{
+  "mode": "JSON_API",
+  "searchUrlTemplate": "https://gutendex.com/books/?languages=en&search={query}&page={page}",
+  "detailsUrlTemplate": "https://gutendex.com/books/{id}/",
+  "contentType": "BOOK",
+  "defaultReadingDirection": "LTR",
+  "defaultLanguageTag": "en"
+}

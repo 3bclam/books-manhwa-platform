@@ -288,3 +288,56 @@ data class SearchHistoryEntity(
     val categoryFilter: String?,
     val searchedAtEpochMs: Long
 )
+
+/**
+ * Saved reader quote. Intentionally omits a cascading FK to `books` so quotes survive
+ * if a book file is removed or re-imported. Unique index prevents accidental duplicates.
+ */
+@Entity(
+    tableName = "quotes",
+    indices = [
+        Index(value = ["itemId", "normalizedHash"], unique = true),
+        Index(value = ["itemId", "createdAtEpochMs"]),
+        Index(value = ["createdAtEpochMs"])
+    ]
+)
+data class QuoteEntity(
+    @PrimaryKey val quoteId: String,
+    val contentType: String,
+    val itemId: String,
+    val bookTitle: String,
+    val author: String?,
+    val chapterIndex: Int,
+    val chapterTitle: String?,
+    val locatorJson: String,
+    val selectedText: String,
+    val normalizedHash: String,
+    val isRtl: Boolean,
+    val createdAtEpochMs: Long
+)
+
+/**
+ * Saved reader note tied to a text selection or PDF page anchor. Survives book deletion/replacement.
+ */
+@Entity(
+    tableName = "reader_notes",
+    indices = [
+        Index(value = ["itemId", "createdAtEpochMs"]),
+        Index(value = ["updatedAtEpochMs"])
+    ]
+)
+data class NoteEntity(
+    @PrimaryKey val noteId: String,
+    val contentType: String,
+    val itemId: String,
+    val bookTitle: String,
+    val author: String?,
+    val chapterIndex: Int,
+    val chapterTitle: String?,
+    val locatorJson: String,
+    val selectedText: String,
+    val noteText: String,
+    val isRtl: Boolean,
+    val createdAtEpochMs: Long,
+    val updatedAtEpochMs: Long
+)

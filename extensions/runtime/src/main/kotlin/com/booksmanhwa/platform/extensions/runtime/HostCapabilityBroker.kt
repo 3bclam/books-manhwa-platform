@@ -62,6 +62,7 @@ class BoundedInMemoryKvStore(
  * Capability broker mediating every host call from an extension:
  * - Verifies declared [ExtensionCapability] before invoking any network, HTML, or KV action.
  * - Routes HTTPS exclusively through [BoundedRedirectExecutor] with per-hop domain allowlist checks.
+ * - Sends an honest, non-spoofed User-Agent header (required by Wikimedia and Archive.org policies).
  * - Enforces the 4 MiB HTML parse cap and safe HTTPS link filtering.
  * - Isolates per-extension KV storage with byte quotas.
  */
@@ -99,6 +100,9 @@ class HostCapabilityBroker(
         val filteredHeaders = headers.filterKeys { k ->
             val lower = k.lowercase()
             lower != "cookie" && lower != "cookie2" && lower != "authorization" && lower != "proxy-authorization"
+        }.toMutableMap()
+        if (filteredHeaders.keys.none { it.equals("user-agent", ignoreCase = true) }) {
+            filteredHeaders["User-Agent"] = DEFAULT_USER_AGENT
         }
         val res = httpExecutor.execute(
             NetworkRequest(
@@ -217,5 +221,9 @@ class HostCapabilityBroker(
         if (!"https".equals(uri.scheme, ignoreCase = true) || uri.rawUserInfo != null) return false
         val host = uri.host ?: return false
         return domainChecker.isAllowed(host)
+    }
+
+    companion object {
+        const val DEFAULT_USER_AGENT = "BooksManhwaPlatform/0.2 (+https://github.com/3bclam/books-manhwa-platform)"
     }
 }

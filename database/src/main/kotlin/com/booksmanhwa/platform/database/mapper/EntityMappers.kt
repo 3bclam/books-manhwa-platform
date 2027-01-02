@@ -14,6 +14,8 @@ import com.booksmanhwa.platform.core.model.ReadingProgress
 import com.booksmanhwa.platform.core.model.RepositoryHealth
 import com.booksmanhwa.platform.core.model.RepositoryRecord
 import com.booksmanhwa.platform.core.model.RepositoryTier
+import com.booksmanhwa.platform.core.model.SavedNote
+import com.booksmanhwa.platform.core.model.SavedQuote
 import com.booksmanhwa.platform.core.model.SearchHistoryItem
 import com.booksmanhwa.platform.core.model.Series
 import com.booksmanhwa.platform.core.model.UserCollection
@@ -21,6 +23,8 @@ import com.booksmanhwa.platform.database.dao.CollectionWithCount
 import com.booksmanhwa.platform.database.entity.BookEntity
 import com.booksmanhwa.platform.database.entity.DownloadEntity
 import com.booksmanhwa.platform.database.entity.ExtensionEntity
+import com.booksmanhwa.platform.database.entity.NoteEntity
+import com.booksmanhwa.platform.database.entity.QuoteEntity
 import com.booksmanhwa.platform.database.entity.ReadingProgressEntity
 import com.booksmanhwa.platform.database.entity.RepositoryEntity
 import com.booksmanhwa.platform.database.entity.SearchHistoryEntity
@@ -218,5 +222,67 @@ internal object EntityMappers {
         query = query,
         categoryFilter = categoryFilter?.let { name -> ContentType.entries.firstOrNull { it.name == name } },
         searchedAtEpochMs = searchedAtEpochMs
+    )
+
+    fun QuoteEntity.toDomain(): SavedQuote = SavedQuote(
+        quoteId = quoteId,
+        contentType = safeEnum(contentType, ContentType.BOOK),
+        itemId = itemId,
+        bookTitle = bookTitle,
+        author = author,
+        chapterIndex = chapterIndex,
+        chapterTitle = chapterTitle,
+        locatorJson = locatorJson,
+        selectedText = selectedText,
+        normalizedHash = normalizedHash,
+        isRtl = isRtl,
+        createdAtEpochMs = createdAtEpochMs
+    )
+
+    fun SavedQuote.toEntity(): QuoteEntity = QuoteEntity(
+        quoteId = quoteId,
+        contentType = contentType.name,
+        itemId = itemId,
+        bookTitle = bookTitle,
+        author = author,
+        chapterIndex = chapterIndex,
+        chapterTitle = chapterTitle,
+        locatorJson = locatorJson,
+        selectedText = selectedText,
+        normalizedHash = normalizedHash,
+        isRtl = isRtl,
+        createdAtEpochMs = createdAtEpochMs
+    )
+
+    fun NoteEntity.toDomain(): SavedNote = SavedNote(
+        noteId = noteId,
+        contentType = safeEnum(contentType, ContentType.BOOK),
+        itemId = itemId,
+        bookTitle = bookTitle,
+        author = author,
+        chapterIndex = chapterIndex,
+        chapterTitle = chapterTitle,
+        locatorJson = locatorJson,
+        selectedText = selectedText,
+        noteText = noteText,
+        isRtl = isRtl,
+        createdAtEpochMs = createdAtEpochMs,
+        updatedAtEpochMs = updatedAtEpochMs
+    )
+
+    fun SavedNote.toEntity(): NoteEntity = NoteEntity(
+        noteId = noteId,
+        contentType = contentType.name,
+        itemId = itemId,
+        bookTitle = bookTitle,
+        author = author,
+        chapterIndex = chapterIndex,
+        chapterTitle = chapterTitle,
+        locatorJson = locatorJson,
+        selectedText = selectedText,
+        noteText = noteText,
+        isRtl = isRtl,
+        createdAtEpochMs = createdAtEpochMs,
+        updatedAtEpochMs = updatedAtEpochMs
     )
 }

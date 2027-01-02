@@ -12,6 +12,8 @@ import com.booksmanhwa.platform.database.entity.CollectionEntity
 import com.booksmanhwa.platform.database.entity.CollectionItemCrossRef
 import com.booksmanhwa.platform.database.entity.DownloadEntity
 import com.booksmanhwa.platform.database.entity.ExtensionEntity
+import com.booksmanhwa.platform.database.entity.NoteEntity
+import com.booksmanhwa.platform.database.entity.QuoteEntity
 import com.booksmanhwa.platform.database.entity.ReadingProgressEntity
 import com.booksmanhwa.platform.database.entity.RepositoryEntity
 import com.booksmanhwa.platform.database.entity.SearchHistoryEntity
@@ -311,4 +313,43 @@ interface SearchHistoryDao {
 
     @Query("DELETE FROM search_history")
     suspend fun clearAll()
+}
+
+@Dao
+interface QuoteDao {
+    @Query("SELECT * FROM quotes ORDER BY createdAtEpochMs DESC")
+    fun observeAll(): Flow<List<QuoteEntity>>
+
+    @Query("SELECT * FROM quotes WHERE itemId = :itemId ORDER BY chapterIndex ASC, createdAtEpochMs ASC")
+    fun observeForItem(itemId: String): Flow<List<QuoteEntity>>
+
+    @Query("SELECT * FROM quotes WHERE itemId = :itemId AND normalizedHash = :hash LIMIT 1")
+    suspend fun findByHash(itemId: String, hash: String): QuoteEntity?
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertIgnore(entity: QuoteEntity): Long
+
+    @Query("DELETE FROM quotes WHERE quoteId = :quoteId")
+    suspend fun deleteById(quoteId: String)
+}
+
+@Dao
+interface NoteDao {
+    @Query("SELECT * FROM reader_notes ORDER BY updatedAtEpochMs DESC")
+    fun observeAll(): Flow<List<NoteEntity>>
+
+    @Query("SELECT * FROM reader_notes WHERE itemId = :itemId ORDER BY chapterIndex ASC, createdAtEpochMs ASC")
+    fun observeForItem(itemId: String): Flow<List<NoteEntity>>
+
+    @Query("SELECT * FROM reader_notes WHERE noteId = :noteId LIMIT 1")
+    suspend fun getById(noteId: String): NoteEntity?
+
+    @Upsert
+    suspend fun upsert(entity: NoteEntity)
+
+    @Query("UPDATE reader_notes SET noteText = :noteText, updatedAtEpochMs = :updatedAt WHERE noteId = :noteId")
+    suspend fun updateText(noteId: String, noteText: String, updatedAt: Long): Int
+
+    @Query("DELETE FROM reader_notes WHERE noteId = :noteId")
+    suspend fun deleteById(noteId: String)
 }
