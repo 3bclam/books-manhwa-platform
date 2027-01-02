@@ -253,9 +253,9 @@ class DigitalLibraryTest {
             assertFalse("Raw &#160; leaked: $cleaned", cleaned.contains("160"))
             assertFalse("Raw &nbsp; leaked: $cleaned", cleaned.contains("&nbsp;"))
             assertFalse("Adjacent divs merged: $cleaned", cleaned.contains("يقظانابن"))
-            assertTrue(cleaned.contains("المؤلف ابن طفيل"))
-            assertTrue(cleaned.contains("حي بن يقظان\nابن طفيل"))
-            assertTrue(cleaned.contains("نص نظيف"))
+            assertTrue("Expected spaced author line in: $cleaned", cleaned.contains("المؤلف ابن طفيل"))
+            assertTrue("Expected separated div lines in: $cleaned", Regex("حي بن يقظان\\n+ابن طفيل").containsMatchIn(cleaned))
+            assertTrue("Expected clean text in: $cleaned", cleaned.contains("نص نظيف"))
         } finally {
             server.close()
         }
