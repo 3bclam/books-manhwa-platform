@@ -133,8 +133,8 @@ fun DownloadsScreen(
 
         item {
             LazyRow(
-                contentPadding = PaddingValues(horizontal = 20.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                contentPadding = PaddingValues(horizontal = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 items(tabs) { (filter, labelRes) ->
                     FilterChip(

@@ -378,6 +378,35 @@ class AppViewModel(
 
     // Details
     fun loadWorkDetails(extensionId: String, externalId: String) {
+        val cached = localState.value.searchResults.firstOrNull {
+            it.extensionId == extensionId && it.externalId == externalId
+        }
+        if (cached != null) {
+            val instantWork = cached.toInstantWorkDetails()
+            val bookId = stableBookId(extensionId, externalId)
+            val dl = uiState.value.downloads.firstOrNull { it.itemId == bookId }
+            localState.update {
+                it.copy(
+                    detailsState = DetailsUiState(
+                        isLoading = false,
+                        work = instantWork,
+                        localDownload = dl
+                    )
+                )
+            }
+            viewModelScope.launch(dispatchers.io) {
+                val existing = libraryRepository.getBookById(bookId)
+                localState.update {
+                    it.copy(
+                        detailsState = it.detailsState.copy(
+                            isInLibrary = existing?.isInLibrary == true,
+                            isFavorite = existing?.isFavorite == true
+                        )
+                    )
+                }
+            }
+            return
+        }
         localState.update {
             it.copy(detailsState = DetailsUiState(isLoading = true))
         }
@@ -858,6 +887,77 @@ class AppViewModel(
 
     private fun stableBookId(extensionId: String, externalId: String): String =
         ContentIdentity.computeStableItemId(ContentType.BOOK, extensionId, externalId)
+
+    private fun SearchResultItem.toInstantWorkDetails(): WorkDetails {
+        val chapters = buildList {
+            if (downloadUrl != null && BookFormat.EPUB in availableFormats) {
+                add(
+                    ChapterSummary(
+                        externalId = "epub",
+                        title = "EPUB Edition",
+                        chapterNumber = 1f,
+                        languageTag = languageTag,
+                        sourceUrl = downloadUrl,
+                        format = BookFormat.EPUB,
+                        downloadPermitted = true
+                    )
+                )
+            }
+            if (downloadUrl != null && BookFormat.PDF in availableFormats && BookFormat.EPUB !in availableFormats) {
+                add(
+                    ChapterSummary(
+                        externalId = "pdf",
+                        title = "PDF Edition",
+                        chapterNumber = 1f,
+                        languageTag = languageTag,
+                        sourceUrl = downloadUrl,
+                        format = BookFormat.PDF,
+                        downloadPermitted = true
+                    )
+                )
+            }
+            if (readableHtmlUrl != null) {
+                add(
+                    ChapterSummary(
+                        externalId = "html",
+                        title = "Online Reading (HTML)",
+                        chapterNumber = 2f,
+                        languageTag = languageTag,
+                        sourceUrl = readableHtmlUrl,
+                        format = BookFormat.ONLINE_TEXT,
+                        downloadPermitted = false
+                    )
+                )
+            }
+            if (readableTextUrl != null) {
+                add(
+                    ChapterSummary(
+                        externalId = "text",
+                        title = "Plain Text Edition",
+                        chapterNumber = 3f,
+                        languageTag = languageTag,
+                        sourceUrl = readableTextUrl,
+                        format = BookFormat.ONLINE_TEXT,
+                        downloadPermitted = true
+                    )
+                )
+            }
+        }
+        return WorkDetails(
+            extensionId = extensionId,
+            externalId = externalId,
+            contentType = contentType,
+            title = title,
+            creator = creator,
+            description = summary,
+            coverUrl = coverUrl,
+            languageTag = languageTag,
+            genres = genres,
+            availableFormats = availableFormats,
+            chapters = chapters,
+            sourcePageUrl = sourcePageUrl
+        )
+    }
 
     private fun WorkDetails.toBookEntityModel(
         bookId: String,

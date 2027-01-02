@@ -67,7 +67,7 @@
     <!-- Discover Screen -->
     <string name="discover_title">Discover</string>
     <string name="discover_source_note">Live open-access search via Project Gutenberg (Gutendex)</string>
-    <string name="discover_search_placeholder">Search public-domain books…</string>
+    <string name="discover_search_placeholder">Search books or authors…</string>
     <string name="discover_search_action">Search</string>
     <string name="discover_history_title">Search history</string>
     <string name="discover_searching">Searching live sources…</string>
@@ -76,7 +76,8 @@
     <string name="discover_no_results_msg">No results matched “%1$s”. Try another title or author.</string>
     <string name="discover_ready_title">Ready to search</string>
     <string name="discover_ready_msg">Type any title or author above to query Project Gutenberg (Gutendex) over HTTPS.</string>
-    <string name="discover_try_sample">Try “adventure”</string>
+    <string name="discover_try_sample">Try “pride”</string>
+    <string name="discover_repositories_short">Repositories</string>
     <string name="discover_filters_title">Active filters</string>
     <string name="discover_no_sources">No installed sources</string>
     <string name="discover_no_genres">Genres populate from connected sources</string>
