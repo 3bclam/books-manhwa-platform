@@ -12,6 +12,8 @@ import com.booksmanhwa.platform.core.model.AppErrorCode
 import com.booksmanhwa.platform.core.model.AppLanguage
 import com.booksmanhwa.platform.core.model.AppResult
 import com.booksmanhwa.platform.core.model.AppSettings
+import com.booksmanhwa.platform.core.model.Book
+import com.booksmanhwa.platform.core.model.BookFormat
 import com.booksmanhwa.platform.core.model.ContentIdentity
 import com.booksmanhwa.platform.core.model.ContentType
 import com.booksmanhwa.platform.core.model.DownloadItem
@@ -23,11 +25,21 @@ import com.booksmanhwa.platform.core.model.RepositoryHealth
 import com.booksmanhwa.platform.core.model.RepositoryRecord
 import com.booksmanhwa.platform.core.model.RepositoryTier
 import com.booksmanhwa.platform.core.model.SearchHistoryItem
+import com.booksmanhwa.platform.core.model.Series
 import com.booksmanhwa.platform.core.model.ThemeMode
 import com.booksmanhwa.platform.core.model.UnifiedLibraryItem
 import com.booksmanhwa.platform.core.model.UserCollection
 import com.booksmanhwa.platform.database.preferences.SettingsRepository
 import com.booksmanhwa.platform.database.repository.LibraryRepository
+import com.booksmanhwa.platform.extensions.api.ChapterPayload
+import com.booksmanhwa.platform.extensions.api.ExtensionDescriptor
+import com.booksmanhwa.platform.extensions.api.ExtensionPermissions
+import com.booksmanhwa.platform.extensions.api.ExtensionPlugin
+import com.booksmanhwa.platform.extensions.api.ExtensionResult
+import com.booksmanhwa.platform.extensions.api.SearchPage
+import com.booksmanhwa.platform.extensions.api.SearchQuery
+import com.booksmanhwa.platform.extensions.api.SearchResultItem
+import com.booksmanhwa.platform.extensions.api.WorkDetails
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -86,7 +98,7 @@ class AppViewModelTest {
         val storage = object : StorageStatsProvider {
             override fun readSnapshot(): StorageSnapshot = StorageSnapshot(1024L, 4096L)
         }
-        viewModel = AppViewModel(libraryRepo, settingsRepo, storage, dispatchers)
+        viewModel = AppViewModel(libraryRepo, settingsRepo, storage, dispatchers, catalogPlugin = FakeCatalogPlugin())
     }
 
     @After
@@ -131,7 +143,7 @@ class AppViewModelTest {
     }
 
     @Test
-    fun submitSearchPersistsNormalizedHistoryAndIgnoresBlankQueries() = runTest(mainTestDispatcher) {
+    fun submitSearchPersistsNormalizedHistoryFetchesResultsAndHandlesDisable() = runTest(mainTestDispatcher) {
         startCollecting()
         drainAll()
 
@@ -139,16 +151,19 @@ class AppViewModelTest {
         drainAll()
         assertTrue(viewModel.uiState.value.searchHistory.isEmpty())
 
-        viewModel.onDiscoverCategorySelected(ContentType.MANHWA)
+        viewModel.onDiscoverCategorySelected(ContentType.BOOK)
         viewModel.submitSearch("  اَلْكُتُبُ  ")
         drainAll()
         assertEquals("اَلْكُتُبُ", viewModel.uiState.value.discoverFilter.lastSubmittedQuery)
         assertEquals(1, viewModel.uiState.value.searchHistory.size)
-        assertEquals(ContentType.MANHWA, viewModel.uiState.value.searchHistory.first().categoryFilter)
+        assertEquals(1, viewModel.uiState.value.searchResults.size)
+        assertFalse(viewModel.uiState.value.isSearching)
 
+        viewModel.setBuiltInGutendexEnabled(false)
         viewModel.submitSearch("الكتب")
         drainAll()
         assertEquals(1, viewModel.uiState.value.searchHistory.size)
+        assertNotNull(viewModel.uiState.value.searchError)
 
         viewModel.clearSearchHistory("Cleared!")
         drainAll()
@@ -366,6 +381,42 @@ class AppViewModelTest {
 
     private class UnrelatedViewModel : ViewModel()
 
+    private class FakeCatalogPlugin : ExtensionPlugin {
+        override val descriptor = ExtensionDescriptor(
+            id = "org.test.catalog",
+            name = "Fake Test Catalog",
+            author = "Tester",
+            versionName = "1.0.0",
+            versionCode = 1,
+            supportedTypes = setOf(ContentType.BOOK),
+            supportedLanguages = setOf("en"),
+            permissions = ExtensionPermissions(emptySet(), emptySet())
+        )
+
+        override suspend fun search(query: SearchQuery): ExtensionResult<SearchPage> =
+            ExtensionResult.Success(
+                SearchPage(
+                    items = listOf(
+                        SearchResultItem(
+                            extensionId = descriptor.id,
+                            externalId = "42",
+                            contentType = ContentType.BOOK,
+                            title = "Result for ${query.query}",
+                            availableFormats = listOf(BookFormat.EPUB)
+                        )
+                    )
+                )
+            )
+
+        override suspend fun getDetails(externalId: String): ExtensionResult<WorkDetails> =
+            ExtensionResult.Success(
+                WorkDetails(descriptor.id, externalId, ContentType.BOOK, "Work $externalId")
+            )
+
+        override suspend fun getChapterPayload(externalId: String, chapterId: String): ExtensionResult<ChapterPayload> =
+            ExtensionResult.Success(ChapterPayload.TextDocument("Ch", "<p>Hi</p>", "Hi"))
+    }
+
     private class DeferredSettingsRepository : SettingsRepository {
         private val flow = MutableSharedFlow<AppSettings>(replay = 0)
         suspend fun emit(value: AppSettings) = flow.emit(value)
@@ -400,6 +451,7 @@ class AppViewModelTest {
         val downloadsFlow = MutableStateFlow<List<DownloadItem>>(emptyList())
         val reposFlow = MutableStateFlow<List<RepositoryRecord>>(emptyList())
         val extensionsFlow = MutableStateFlow<List<ExtensionRecord>>(emptyList())
+        val books = HashMap<String, Book>()
         private var nextHistoryId = 1L
 
         override fun observeLibraryItems(): Flow<List<UnifiedLibraryItem>> = libraryFlow
@@ -420,6 +472,17 @@ class AppViewModelTest {
         override suspend fun deleteCollection(collectionId: String) {
             collectionsFlow.value = collectionsFlow.value.filterNot { it.collectionId == collectionId }
         }
+
+        override suspend fun getBookById(bookId: String): Book? = books[bookId]
+        override suspend fun upsertBook(book: Book) { books[book.id] = book }
+        override suspend fun setBookFavorite(bookId: String, favorite: Boolean) {
+            books[bookId]?.let { books[bookId] = it.copy(isFavorite = favorite) }
+        }
+        override suspend fun getSeriesById(seriesId: String): Series? = null
+        override suspend fun recordReadingProgress(
+            contentType: ContentType, itemId: String, chapterId: String?, locatorJson: String, percentComplete: Float
+        ) {}
+        override suspend fun getLatestProgressPercent(contentType: ContentType, itemId: String): Float = 0f
 
         override fun observeSearchHistory(limit: Int): Flow<List<SearchHistoryItem>> = historyFlow
 
@@ -480,6 +543,22 @@ class AppViewModelTest {
             return AppResult.Success(rec)
         }
 
+        override suspend fun upsertVerifiedRepository(record: RepositoryRecord) {
+            reposFlow.value = reposFlow.value.filterNot { it.repoId == record.repoId } + record
+        }
+
+        override suspend fun updateRepositoryHealth(
+            repoId: String, health: RepositoryHealth, lastError: String?, signingKeyId: String?, signingPublicKeyBase64: String?
+        ) {
+            reposFlow.value = reposFlow.value.map {
+                if (it.repoId == repoId) it.copy(
+                    health = health, lastError = lastError,
+                    signingKeyId = signingKeyId ?: it.signingKeyId,
+                    signingPublicKeyBase64 = signingPublicKeyBase64 ?: it.signingPublicKeyBase64
+                ) else it
+            }
+        }
+
         override suspend fun setRepositoryEnabled(repoId: String, enabled: Boolean) {
             reposFlow.value = reposFlow.value.map { if (it.repoId == repoId) it.copy(isEnabled = enabled) else it }
         }
@@ -493,6 +572,10 @@ class AppViewModelTest {
         }
 
         override fun observeExtensions(): Flow<List<ExtensionRecord>> = extensionsFlow
+
+        override suspend fun upsertExtension(record: ExtensionRecord, sha256: String?, localBundlePath: String?) {
+            extensionsFlow.value = extensionsFlow.value.filterNot { it.extensionId == record.extensionId } + record
+        }
 
         override suspend fun setExtensionEnabled(extensionId: String, enabled: Boolean) {
             extensionsFlow.value = extensionsFlow.value.map { if (it.extensionId == extensionId) it.copy(isEnabled = enabled) else it }

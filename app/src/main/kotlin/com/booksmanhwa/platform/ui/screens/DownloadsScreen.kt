@@ -15,6 +15,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Storage
+import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -35,6 +36,7 @@ import androidx.core.os.ConfigurationCompat
 import com.booksmanhwa.platform.R
 import com.booksmanhwa.platform.core.designsystem.components.EmptyStateCard
 import com.booksmanhwa.platform.core.designsystem.components.StatusPill
+import com.booksmanhwa.platform.core.model.DownloadItem
 import com.booksmanhwa.platform.core.model.DownloadStatus
 import com.booksmanhwa.platform.ui.AppUiState
 import com.booksmanhwa.platform.ui.DownloadFilter
@@ -46,6 +48,8 @@ fun DownloadsScreen(
     onFilterSelected: (DownloadFilter) -> Unit,
     onCancelDownload: (String) -> Unit,
     onRetryDownload: (String) -> Unit,
+    onDeleteDownload: (String) -> Unit,
+    onOpenOffline: (DownloadItem) -> Unit,
     onRefreshStorage: () -> Unit
 ) {
     val tabs = remember {
@@ -194,6 +198,13 @@ fun DownloadsScreen(
                                 modifier = Modifier.fillMaxWidth()
                             )
                         }
+                        if (task.bytesDownloaded > 0L) {
+                            Text(
+                                text = formatLocalizedBytes(task.bytesDownloaded),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
                         task.errorMessage?.let {
                             Text(
                                 text = it,
@@ -202,6 +213,11 @@ fun DownloadsScreen(
                             )
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            if (task.status == DownloadStatus.COMPLETED && task.localRelativePath != null) {
+                                Button(onClick = { onOpenOffline(task) }) {
+                                    Text(stringResource(R.string.details_open_offline))
+                                }
+                            }
                             if (task.status == DownloadStatus.DOWNLOADING ||
                                 task.status == DownloadStatus.QUEUED ||
                                 task.status == DownloadStatus.PAUSED
@@ -213,6 +229,14 @@ fun DownloadsScreen(
                             if (task.status == DownloadStatus.FAILED || task.status == DownloadStatus.CANCELLED) {
                                 TextButton(onClick = { onRetryDownload(task.downloadId) }) {
                                     Text(stringResource(R.string.action_retry))
+                                }
+                            }
+                            if (task.status == DownloadStatus.COMPLETED ||
+                                task.status == DownloadStatus.FAILED ||
+                                task.status == DownloadStatus.CANCELLED
+                            ) {
+                                TextButton(onClick = { onDeleteDownload(task.downloadId) }) {
+                                    Text(stringResource(R.string.action_delete))
                                 }
                             }
                         }

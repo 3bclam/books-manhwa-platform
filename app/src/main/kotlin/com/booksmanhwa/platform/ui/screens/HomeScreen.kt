@@ -52,6 +52,7 @@ fun HomeScreen(
     uiState: AppUiState,
     onSearchClick: () -> Unit,
     onCategoryClick: (ContentType) -> Unit,
+    onLibraryItemClick: (UnifiedLibraryItem) -> Unit,
     onOpenRepositories: () -> Unit
 ) {
     LazyColumn(
@@ -159,7 +160,11 @@ fun HomeScreen(
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         items(uiState.continueReadingItems, key = { it.itemId }) { item ->
-                            LibraryItemCompactCard(item = item, showProgress = true)
+                            LibraryItemCompactCard(
+                                item = item,
+                                showProgress = true,
+                                onClick = { onLibraryItemClick(item) }
+                            )
                         }
                     }
                 }
@@ -183,7 +188,11 @@ fun HomeScreen(
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         items(uiState.recentlyAddedItems, key = { it.itemId }) { item ->
-                            LibraryItemCompactCard(item = item, showProgress = false)
+                            LibraryItemCompactCard(
+                                item = item,
+                                showProgress = false,
+                                onClick = { onLibraryItemClick(item) }
+                            )
                         }
                     }
                 }
@@ -194,41 +203,34 @@ fun HomeScreen(
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 EditorialSectionHeader(
                     title = stringResource(R.string.home_section_recommended_books),
+                    actionLabel = stringResource(R.string.action_browse_discover),
+                    onActionClick = onSearchClick
+                )
+                EmptyStateCard(
+                    icon = Icons.Rounded.AutoAwesome,
+                    title = stringResource(R.string.home_open_access_title),
+                    message = stringResource(R.string.home_open_access_msg),
+                    actionLabel = stringResource(R.string.action_browse_discover),
+                    onActionClick = onSearchClick,
+                    compact = true,
+                    modifier = Modifier.padding(horizontal = 20.dp)
+                )
+            }
+        }
+
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                EditorialSectionHeader(
+                    title = stringResource(R.string.home_section_updated_series),
                     actionLabel = stringResource(R.string.action_open_repositories),
                     onActionClick = onOpenRepositories
                 )
                 EmptyStateCard(
-                    icon = Icons.Rounded.AutoAwesome,
-                    title = stringResource(R.string.home_empty_sources_title),
-                    message = stringResource(R.string.home_empty_sources_msg),
-                    actionLabel = stringResource(R.string.action_open_repositories),
-                    onActionClick = onOpenRepositories,
-                    compact = true,
-                    modifier = Modifier.padding(horizontal = 20.dp)
-                )
-            }
-        }
-
-        item {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                EditorialSectionHeader(title = stringResource(R.string.home_section_popular_manhwa))
-                EmptyStateCard(
-                    icon = Icons.Rounded.CollectionsBookmark,
-                    title = stringResource(R.string.home_empty_sources_title),
-                    message = stringResource(R.string.home_empty_sources_msg),
-                    compact = true,
-                    modifier = Modifier.padding(horizontal = 20.dp)
-                )
-            }
-        }
-
-        item {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                EditorialSectionHeader(title = stringResource(R.string.home_section_updated_series))
-                EmptyStateCard(
                     icon = Icons.Rounded.Update,
                     title = stringResource(R.string.home_empty_updates_title),
                     message = stringResource(R.string.home_empty_updates_msg),
+                    actionLabel = stringResource(R.string.action_open_repositories),
+                    onActionClick = onOpenRepositories,
                     compact = true,
                     modifier = Modifier.padding(horizontal = 20.dp)
                 )
@@ -282,10 +284,11 @@ private fun CategoryTile(
 @Composable
 private fun LibraryItemCompactCard(
     item: UnifiedLibraryItem,
-    showProgress: Boolean
+    showProgress: Boolean,
+    onClick: () -> Unit
 ) {
     Surface(
-        modifier = Modifier.width(176.dp),
+        modifier = Modifier.width(176.dp).clickable(onClick = onClick),
         shape = MaterialTheme.shapes.medium,
         color = MaterialTheme.colorScheme.surfaceContainerLow,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)

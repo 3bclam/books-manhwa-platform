@@ -1,6 +1,9 @@
 package com.booksmanhwa.platform.ui.screens
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -18,6 +21,7 @@ import androidx.compose.material.icons.automirrored.rounded.LibraryBooks
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.CreateNewFolder
 import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.UploadFile
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
@@ -25,6 +29,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -47,6 +52,7 @@ import com.booksmanhwa.platform.core.designsystem.components.StatusPill
 import com.booksmanhwa.platform.core.model.AppError
 import com.booksmanhwa.platform.core.model.AppErrorCode
 import com.booksmanhwa.platform.core.model.ContentType
+import com.booksmanhwa.platform.core.model.UnifiedLibraryItem
 import com.booksmanhwa.platform.ui.AppUiState
 import com.booksmanhwa.platform.ui.LibraryFilter
 import com.booksmanhwa.platform.ui.asLocalizedString
@@ -58,8 +64,18 @@ fun LibraryScreen(
     onFilterSelected: (LibraryFilter) -> Unit,
     onCreateCollection: (name: String, onError: (AppError) -> Unit, onSuccess: () -> Unit) -> Unit,
     onDeleteCollection: (String) -> Unit,
-    onOpenDiscover: () -> Unit
+    onOpenDiscover: () -> Unit,
+    onImportLocalDocument: (String) -> Unit,
+    onLibraryItemClick: (UnifiedLibraryItem) -> Unit
 ) {
+    val importLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            onImportLocalDocument(uri.toString())
+        }
+    }
+
     var showCreateDialog by rememberSaveable { mutableStateOf(false) }
     var newCollectionName by rememberSaveable { mutableStateOf("") }
     var collectionErrorCode by rememberSaveable { mutableStateOf<String?>(null) }
@@ -91,7 +107,7 @@ fun LibraryScreen(
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(top = 20.dp, bottom = 28.dp),
-        verticalArrangement = Arrangement.spacedBy(18.dp)
+        verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         item {
             Row(
@@ -119,6 +135,26 @@ fun LibraryScreen(
                     Icon(Icons.Rounded.Add, contentDescription = null)
                     Text(stringResource(R.string.library_new_collection))
                 }
+            }
+        }
+
+        item {
+            OutlinedButton(
+                onClick = {
+                    importLauncher.launch(
+                        arrayOf("application/pdf", "application/epub+zip", "application/x-cbz", "application/zip", "*/*")
+                    )
+                },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp)
+            ) {
+                Icon(Icons.Rounded.UploadFile, contentDescription = null)
+                Text(
+                    text = "  " + stringResource(R.string.library_import_local),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
             }
         }
 
@@ -213,7 +249,8 @@ fun LibraryScreen(
                     Surface(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 20.dp),
+                            .padding(horizontal = 20.dp)
+                            .clickable { onLibraryItemClick(item) },
                         shape = MaterialTheme.shapes.medium,
                         color = MaterialTheme.colorScheme.surfaceContainerLow,
                         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)

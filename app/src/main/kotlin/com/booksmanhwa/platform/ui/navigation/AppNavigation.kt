@@ -1,8 +1,8 @@
 package com.booksmanhwa.platform.ui.navigation
 
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.consumeWindowInsets
@@ -35,6 +35,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavDestination.Companion.hasRoute
@@ -43,11 +44,17 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import androidx.navigation.toRoute
 import com.booksmanhwa.platform.R
 import com.booksmanhwa.platform.core.model.ContentType
+import com.booksmanhwa.platform.reader.comics.ComicReaderScreen
+import com.booksmanhwa.platform.reader.epub.EpubOrTextReaderScreen
+import com.booksmanhwa.platform.reader.pdf.PdfReaderScreen
 import com.booksmanhwa.platform.ui.AppUiState
 import com.booksmanhwa.platform.ui.AppViewModel
+import com.booksmanhwa.platform.ui.ReaderLaunchSpec
 import com.booksmanhwa.platform.ui.asLocalizedString
+import com.booksmanhwa.platform.ui.screens.DetailsScreen
 import com.booksmanhwa.platform.ui.screens.DiscoverScreen
 import com.booksmanhwa.platform.ui.screens.DownloadsScreen
 import com.booksmanhwa.platform.ui.screens.ExtensionsScreen
@@ -78,6 +85,12 @@ data object RepositoriesRoute
 @Serializable
 data object ExtensionsRoute
 
+@Serializable
+data class DetailsRoute(val extensionId: String, val externalId: String)
+
+@Serializable
+data object ReaderRoute
+
 private data class TopDestination(
     val route: Any,
     val labelRes: Int,
@@ -91,6 +104,7 @@ fun BooksManhwaAppRoot(
     viewModel: AppViewModel,
     uiState: AppUiState
 ) {
+    val context = LocalContext.current
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentDestination = backStackEntry?.destination
@@ -158,8 +172,14 @@ fun BooksManhwaAppRoot(
     }
 
     val showChrome = currentDestination?.let { dest ->
-        !dest.hasRoute<RepositoriesRoute>() && !dest.hasRoute<ExtensionsRoute>()
+        !dest.hasRoute<RepositoriesRoute>() &&
+            !dest.hasRoute<ExtensionsRoute>() &&
+            !dest.hasRoute<DetailsRoute>() &&
+            !dest.hasRoute<ReaderRoute>()
     } ?: true
+
+    val unsupportedMsg = stringResource(R.string.library_unsupported_file)
+    val downloadQueuedMsg = stringResource(R.string.details_download_queued)
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         val useRail = maxWidth >= 600.dp
@@ -231,6 +251,16 @@ fun BooksManhwaAppRoot(
                                 viewModel.onDiscoverCategorySelected(type)
                                 navigateTop(DiscoverRoute)
                             },
+                            onLibraryItemClick = { item ->
+                                viewModel.openLibraryItem(
+                                    item = item,
+                                    onOpenReader = { navController.navigate(ReaderRoute) },
+                                    onOpenDetails = { extId, id ->
+                                        viewModel.loadWorkDetails(extId, id)
+                                        navController.navigate(DetailsRoute(extId, id))
+                                    }
+                                )
+                            },
                             onOpenRepositories = { navController.navigate(RepositoriesRoute) }
                         )
                     }
@@ -244,6 +274,10 @@ fun BooksManhwaAppRoot(
                             onSortSelected = viewModel::onDiscoverSortSelected,
                             onDeleteHistory = viewModel::deleteSearchHistoryItem,
                             onClearHistory = { viewModel.clearSearchHistory() },
+                            onResultClick = { result ->
+                                viewModel.loadWorkDetails(result.extensionId, result.externalId)
+                                navController.navigate(DetailsRoute(result.extensionId, result.externalId))
+                            },
                             onOpenRepositories = { navController.navigate(RepositoriesRoute) },
                             onOpenExtensions = { navController.navigate(ExtensionsRoute) }
                         )
@@ -254,7 +288,25 @@ fun BooksManhwaAppRoot(
                             onFilterSelected = viewModel::onLibraryFilterSelected,
                             onCreateCollection = viewModel::createCollection,
                             onDeleteCollection = viewModel::deleteCollection,
-                            onOpenDiscover = { navigateTop(DiscoverRoute) }
+                            onOpenDiscover = { navigateTop(DiscoverRoute) },
+                            onImportLocalDocument = { uriStr ->
+                                viewModel.importLocalDocument(
+                                    context = context,
+                                    uriString = uriStr,
+                                    unsupportedMessage = unsupportedMsg,
+                                    onOpenReader = { navController.navigate(ReaderRoute) }
+                                )
+                            },
+                            onLibraryItemClick = { item ->
+                                viewModel.openLibraryItem(
+                                    item = item,
+                                    onOpenReader = { navController.navigate(ReaderRoute) },
+                                    onOpenDetails = { extId, id ->
+                                        viewModel.loadWorkDetails(extId, id)
+                                        navController.navigate(DetailsRoute(extId, id))
+                                    }
+                                )
+                            }
                         )
                     }
                     composable<DownloadsRoute> {
@@ -263,6 +315,12 @@ fun BooksManhwaAppRoot(
                             onFilterSelected = viewModel::onDownloadFilterSelected,
                             onCancelDownload = viewModel::cancelDownload,
                             onRetryDownload = viewModel::retryDownload,
+                            onDeleteDownload = viewModel::deleteDownload,
+                            onOpenOffline = { dl ->
+                                viewModel.openOfflineDownload(dl) {
+                                    navController.navigate(ReaderRoute)
+                                }
+                            },
                             onRefreshStorage = viewModel::refreshStorageSnapshot
                         )
                     }
@@ -285,8 +343,13 @@ fun BooksManhwaAppRoot(
                     composable<RepositoriesRoute> {
                         RepositoriesScreen(
                             repositories = uiState.repositories,
+                            pendingTrustPrompt = uiState.pendingTrustPrompt,
+                            syncingRepoId = uiState.syncingRepoId,
                             onBack = { navController.popBackStack() },
                             onAddRepository = viewModel::addExternalRepository,
+                            onSyncRepository = viewModel::syncRepository,
+                            onConfirmTrust = viewModel::confirmTrustPendingRepository,
+                            onDismissTrust = viewModel::dismissTrustPendingRepository,
                             onToggleEnabled = viewModel::setRepositoryEnabled,
                             onRemoveRepository = viewModel::removeRepository
                         )
@@ -294,10 +357,83 @@ fun BooksManhwaAppRoot(
                     composable<ExtensionsRoute> {
                         ExtensionsScreen(
                             extensions = uiState.extensions,
+                            builtInGutendexEnabled = uiState.builtInGutendexEnabled,
+                            onToggleBuiltInGutendex = viewModel::setBuiltInGutendexEnabled,
                             onBack = { navController.popBackStack() },
                             onToggleEnabled = viewModel::setExtensionEnabled,
                             onOpenRepositories = { navController.navigate(RepositoriesRoute) }
                         )
+                    }
+                    composable<DetailsRoute> { entry ->
+                        val args = entry.toRoute<DetailsRoute>()
+                        LaunchedEffect(args.extensionId, args.externalId) {
+                            if (uiState.detailsState.work?.externalId != args.externalId &&
+                                !uiState.detailsState.isLoading
+                            ) {
+                                viewModel.loadWorkDetails(args.extensionId, args.externalId)
+                            }
+                        }
+                        DetailsScreen(
+                            state = uiState.detailsState,
+                            onBack = { navController.popBackStack() },
+                            onToggleLibrary = viewModel::toggleWorkInLibrary,
+                            onToggleFavorite = viewModel::toggleWorkFavorite,
+                            onRetryLoad = { viewModel.loadWorkDetails(args.extensionId, args.externalId) },
+                            onReadOnline = { chapter ->
+                                val work = uiState.detailsState.work ?: return@DetailsScreen
+                                viewModel.openOnlineChapter(work, chapter) {
+                                    navController.navigate(ReaderRoute)
+                                }
+                            },
+                            onDownloadChapter = { chapter ->
+                                val work = uiState.detailsState.work ?: return@DetailsScreen
+                                viewModel.downloadChapter(work, chapter, downloadQueuedMsg)
+                            },
+                            onOpenOffline = { dl ->
+                                viewModel.openOfflineDownload(dl) {
+                                    navController.navigate(ReaderRoute)
+                                }
+                            }
+                        )
+                    }
+                    composable<ReaderRoute> {
+                        when (val spec = uiState.activeReader) {
+                            is ReaderLaunchSpec.Pdf -> PdfReaderScreen(
+                                title = spec.title,
+                                sourcePathOrUri = spec.sourcePathOrUri,
+                                initialPageIndex = spec.initialPageIndex,
+                                onProgressChanged = { page, total ->
+                                    viewModel.recordReaderProgress(spec, page, total)
+                                },
+                                onBack = { navController.popBackStack() }
+                            )
+                            is ReaderLaunchSpec.Epub -> EpubOrTextReaderScreen(
+                                title = spec.title,
+                                sourcePathOrUri = spec.sourcePathOrUri,
+                                inlinePlainText = spec.inlinePlainText,
+                                inlineIsRtl = spec.inlineIsRtl,
+                                initialChapterIndex = spec.initialChapterIndex,
+                                initialFontSizeSp = uiState.settings.epubFontSizeSp,
+                                initialLineHeight = uiState.settings.epubLineHeight,
+                                onFontSizeChanged = viewModel::setEpubFontSizeSp,
+                                onLineHeightChanged = viewModel::setEpubLineHeight,
+                                onProgressChanged = { ch, total ->
+                                    viewModel.recordReaderProgress(spec, ch, total)
+                                },
+                                onBack = { navController.popBackStack() }
+                            )
+                            is ReaderLaunchSpec.Comic -> ComicReaderScreen(
+                                title = spec.title,
+                                sourcePathOrUri = spec.sourcePathOrUri,
+                                defaultDirection = uiState.settings.defaultComicDirection,
+                                initialPageIndex = spec.initialPageIndex,
+                                onProgressChanged = { page, total ->
+                                    viewModel.recordReaderProgress(spec, page, total)
+                                },
+                                onBack = { navController.popBackStack() }
+                            )
+                            null -> LaunchedEffect(Unit) { navController.popBackStack() }
+                        }
                     }
                 }
             }

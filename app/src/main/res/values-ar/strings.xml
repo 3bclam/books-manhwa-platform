@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">الكتب والمانهوا</string>
-    <string name="phase_badge">المرحلة ١ · الأساس</string>
+    <string name="phase_badge">بيتا · 0.2</string>
 
     <!-- Main Navigation -->
     <string name="nav_home">الرئيسية</string>
@@ -51,41 +51,61 @@
     <string name="home_search_hint">ابحث في الكتب أو المانجا أو المانهوا…</string>
     <string name="home_section_continue">متابعة القراءة</string>
     <string name="home_section_recent">أُضيف مؤخرًا</string>
-    <string name="home_section_recommended_books">كتب مقترحة</string>
+    <string name="home_section_recommended_books">كتب متاحة للجميع</string>
     <string name="home_section_popular_manhwa">مانهوا شائعة</string>
-    <string name="home_section_updated_series">سلاسل محدثة مؤخرًا</string>
+    <string name="home_section_updated_series">المستودعات والتحديثات</string>
     <string name="home_section_categories">التصنيفات</string>
     <string name="home_empty_continue_title">لا يوجد نشاط قراءة بعد</string>
-    <string name="home_empty_continue_msg">سيظهر تقدم القراءة هنا عند فتح كتاب أو ملف EPUB أو PDF أو سلسلة.</string>
+    <string name="home_empty_continue_msg">سيظهر تقدم القراءة هنا بمجرد فتح كتاب أو ملف EPUB أو PDF أو CBZ.</string>
     <string name="home_empty_recent_title">المكتبة فارغة</string>
-    <string name="home_empty_recent_msg">ستظهر العناصر المضافة من الملفات المحلية أو الإضافات المصرح بها هنا.</string>
-    <string name="home_empty_sources_title">لا توجد مصادر متصلة</string>
-    <string name="home_empty_sources_msg">لا يعرض التطبيق إحصائيات أو توصيات وهمية. اتصل بمستودع مصرح به في المرحلة ٢ لعرض المحتوى.</string>
-    <string name="home_empty_updates_title">لا توجد تحديثات للسلاسل</string>
-    <string name="home_empty_updates_msg">أضف سلاسل من الإضافات المفعلة لمتابعة الفصول الجديدة.</string>
+    <string name="home_empty_recent_msg">استورد ملفات EPUB/PDF/CBZ من جهازك أو احفظ كتبًا من قسم الاستكشاف.</string>
+    <string name="home_open_access_title">فهرس الكتب المجانية جاهز</string>
+    <string name="home_open_access_msg">ابحث مباشرةً في كتب Project Gutenberg (Gutendex) الحقيقية دون أي توصيات وهمية.</string>
+    <string name="home_empty_updates_title">لا توجد مستودعات خارجية بعد</string>
+    <string name="home_empty_updates_msg">أضف مستودعات HTTPS موثقة لإضافة مصادر أخرى للكتب أو المانجا أو المانهوا.</string>
 
     <!-- Discover Screen -->
     <string name="discover_title">استكشاف</string>
-    <string name="discover_search_placeholder">ابحث عبر المصادر المفعلة…</string>
+    <string name="discover_source_note">بحث مباشر من مكتبة Project Gutenberg (Gutendex) المفتوحة</string>
+    <string name="discover_search_placeholder">ابحث عن كتاب أو مؤلف…</string>
     <string name="discover_search_action">بحث</string>
     <string name="discover_history_title">سجل البحث</string>
-    <string name="discover_no_extensions_title">لا توجد إضافات متوافقة مفعلة</string>
-    <string name="discover_no_extensions_msg">يعمل البحث الموحد بشكل متزامن عبر الإضافات الموقعة والمفعلة. سيصل البحث الشبكي والإضافة النموذجية القانونية في المرحلتين ٢–٣.</string>
-    <string name="discover_query_saved">تم حفظ البحث محليًا: «%1$s»</string>
+    <string name="discover_searching">جارٍ البحث عبر الإنترنت…</string>
+    <string name="discover_results_count">النتائج (%1$d)</string>
+    <string name="discover_no_results_title">لا توجد نتائج مطابقة</string>
+    <string name="discover_no_results_msg">لم نعثر على نتائج لـ «%1$s». جرّب عنوانًا أو اسم مؤلف آخر.</string>
+    <string name="discover_ready_title">جاهز للبحث</string>
+    <string name="discover_ready_msg">اكتب اسم كتاب أو مؤلف بالأعلى للبحث المباشر عبر HTTPS في Gutendex.</string>
+    <string name="discover_try_sample">جرّب «adventure»</string>
     <string name="discover_filters_title">عوامل التصفية النشطة</string>
     <string name="discover_no_sources">لا توجد مصادر مثبتة</string>
     <string name="discover_no_genres">تظهر التصنيفات من المصادر المتصلة</string>
+    <string name="format_online_text">أونلاين</string>
+
+    <!-- Details Screen -->
+    <string name="details_title">التفاصيل</string>
+    <string name="details_add_to_library">إضافة للمكتبة</string>
+    <string name="details_in_library">في المكتبة</string>
+    <string name="details_open_offline">فتح دون إنترنت</string>
+    <string name="details_summary">نبذة</string>
+    <string name="details_editions_title">النسخ والصيغ المتاحة</string>
+    <string name="details_loading_reader">جارٍ تجهيز المحتوى للقراءة…</string>
+    <string name="details_read_online">قراءة</string>
+    <string name="details_download">تنزيل</string>
+    <string name="details_download_queued">تمت إضافة التنزيل إلى قائمة WorkManager</string>
 
     <!-- Library Screen -->
     <string name="library_title">المكتبة</string>
+    <string name="library_import_local">استيراد ملف EPUB أو PDF أو CBZ من الجهاز</string>
     <string name="library_empty_title">لا توجد عناصر في هذا القسم بعد</string>
-    <string name="library_empty_msg">احفظ الكتب والمانجا والمانهوا المصرح بها لتنظيمها في المفضلة والمجموعات.</string>
+    <string name="library_empty_msg">استورد ملفات EPUB أو PDF أو CBZ محلية أو احفظ كتبًا من الاستكشاف.</string>
     <string name="library_new_collection">مجموعة جديدة</string>
     <string name="library_collection_name_hint">اسم المجموعة</string>
     <string name="library_collections_empty_title">لا توجد مجموعات مخصصة</string>
     <string name="library_collections_empty_msg">أنشئ مجموعات لتصنيف الكتب والمانجا والمانهوا حسب الموضوع أو قائمة القراءة.</string>
     <string name="library_delete_collection_title">حذف المجموعة؟</string>
     <string name="library_delete_collection_msg">هل تريد إزالة «%1$s»؟ ستبقى العناصر داخل مكتبتك.</string>
+    <string name="library_unsupported_file">الصيغ المدعومة: .epub و .pdf و .cbz و .zip</string>
     <string name="progress_percent">تمت قراءة %1$d%%</string>
 
     <!-- Downloads Screen -->
@@ -98,7 +118,7 @@
     <string name="downloads_storage_app">ملفات التطبيق دون اتصال: %1$s</string>
     <string name="downloads_storage_free">المساحة المتاحة على الجهاز: %1$s</string>
     <string name="downloads_empty_title">لا توجد تنزيلات في هذه القائمة</string>
-    <string name="downloads_empty_msg">ستُدار تنزيلات الفصول والكتب المصرح بها عبر WorkManager في المرحلة ٦.</string>
+    <string name="downloads_empty_msg">ستظهر تنزيلات الكتب والفصول المُدارة عبر WorkManager هنا للقراءة دون إنترنت.</string>
 
     <!-- Settings Screen -->
     <string name="settings_title">الإعدادات</string>
@@ -125,9 +145,9 @@
 
     <string name="settings_group_sources">المستودعات والإضافات</string>
     <string name="settings_repositories_title">إدارة المستودعات</string>
-    <string name="settings_repositories_desc">إدارة المستودعات الرسمية والخارجية عبر HTTPS</string>
+    <string name="settings_repositories_desc">التحقق من المستودعات الرسمية والخارجية عبر HTTPS</string>
     <string name="settings_extensions_title">إدارة الإضافات</string>
-    <string name="settings_extensions_desc">مراجعة الإضافات المعزولة وصلاحياتها</string>
+    <string name="settings_extensions_desc">إدارة المصدر المدمج والإضافات المعزولة</string>
     <string name="settings_auto_update_ext">تحديث الإضافات المتوافقة تلقائيًا</string>
     <string name="settings_auto_update_ext_desc">يتوقف دائمًا إذا طلب التحديث صلاحيات جديدة</string>
 
@@ -144,26 +164,38 @@
 
     <string name="settings_group_about">حول التطبيق</string>
     <string name="settings_about_version">الإصدار %1$s (البناء %2$d)</string>
-    <string name="settings_about_desc">منصة قراءة معيارية. تنفذ المرحلة ١ الأساس وقاعدة بيانات Room وDataStore والسمات والتنقل ودعم العربية والإنجليزية. تأتي المحركات والإضافات في المراحل ٢–٦.</string>
+    <string name="settings_about_desc">منصة قراءة معيارية تضم اتصال HTTPS آمنًا ضد SSRF والتحقق بتوقيع Ed25519 ومشغل إضافات تصريحي وتنزيلات WorkManager ومحركات قراءة حقيقية لـ PDF وEPUB وCBZ/المانجا.</string>
 
     <!-- Repositories & Extensions Screens -->
     <string name="repos_title">إدارة المستودعات</string>
     <string name="repos_add">إضافة مستودع</string>
     <string name="repos_name_hint">اسم المستودع</string>
     <string name="repos_url_hint">رابط الفهرس (https://…)</string>
-    <string name="repos_warning">المستودعات الخارجية غير مدققة من مالك المنصة. جلب الفهارس والتحقق من توقيع Ed25519 سيُفعلان في المرحلة ٢.</string>
+    <string name="repos_warning">المستودعات الخارجية غير مدققة من مالك المنصة. أول مزامنة تتطلب تأكيد بصمة مفتاح الناشر قبل تثبيته.</string>
     <string name="repos_empty_title">لا توجد مستودعات مسجلة</string>
-    <string name="repos_empty_msg">أضف مستودع HTTPS محليًا لتحضير إعداداته. المزامنة الشبكية تبدأ في المرحلة ٢.</string>
+    <string name="repos_empty_msg">أضف رابط فهرس HTTPS ثم اضغط «تحقق ومزامنة» لفحص توقيع Ed25519.</string>
     <string name="repos_tier_official">رسمي</string>
     <string name="repos_tier_external">خارجي</string>
-    <string name="repos_health_unknown">غير موثق (بانتظار مزامنة المرحلة ٢)</string>
+    <string name="repos_health_unknown">لم يُفحص بعد</string>
+    <string name="repos_health_healthy">موثق وسليم</string>
+    <string name="repos_health_degraded">تنسيق فهرس غير صالح</string>
+    <string name="repos_health_unreachable">تعذّر الوصول</string>
+    <string name="repos_health_mismatch">عدم تطابق التوقيع!</string>
+    <string name="repos_health_incompatible">إصدار التطبيق غير متوافق</string>
+    <string name="repos_verify_sync">تحقق ومزامنة</string>
+    <string name="repos_syncing">جارٍ المزامنة…</string>
+    <string name="repos_tofu_title">الوثوق بمفتاح المستودع الخارجي؟</string>
+    <string name="repos_tofu_msg">«%1$s» من %2$s (%3$d إضافات). هل تريد تثبيت مفتاح Ed25519 هذا للتحقق المستقبلي؟</string>
+    <string name="repos_tofu_trust">وثوق وتثبيت المفتاح</string>
     <string name="repos_delete_title">إزالة المستودع؟</string>
     <string name="repos_delete_msg">هل تريد إزالة «%1$s» من الإعدادات المحلية؟</string>
 
     <string name="extensions_title">إدارة الإضافات</string>
-    <string name="extensions_security_banner">تعمل الإضافات داخل بيئة معزولة مع قائمة نطاقات مسموحة وتحقق من التوقيع الرقمي. تشغيل ملفات .dex العشوائية محظور تمامًا.</string>
-    <string name="extensions_empty_title">لا توجد إضافات مثبتة</string>
-    <string name="extensions_empty_msg">بيئة تشغيل الإضافات المعزولة والإضافة النموذجية القانونية مقررتان للمرحلتين ٢–٣.</string>
+    <string name="extensions_security_banner">تعمل الإضافات عبر وسيط صلاحيات مع قائمة نطاقات HTTPS مسموحة وتوقيع Ed25519. تشغيل ملفات .dex العشوائية محظور تمامًا.</string>
+    <string name="extension_builtin_badge">مدمج</string>
+    <string name="extension_gutendex_desc">كتب مجانية مفتوحة المصدر عبر gutendex.com (EPUB وقراءة أونلاين).</string>
+    <string name="extensions_empty_external_title">لا توجد إضافات خارجية مثبتة</string>
+    <string name="extensions_empty_external_msg">أضف مستودع HTTPS وتحقّق منه للوصول إلى إضافات موثقة.</string>
     <string name="extension_version_api">الإصدار %1$s · واجهة %2$d</string>
 
     <!-- Download Statuses & Units -->

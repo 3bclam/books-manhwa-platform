@@ -12,8 +12,8 @@ android {
         applicationId = "com.booksmanhwa.platform"
         minSdk = libs.versions.minSdk.get().toInt()
         targetSdk = libs.versions.targetSdk.get().toInt()
-        versionCode = 1
-        versionName = "0.1.0-alpha1"
+        versionCode = 2
+        versionName = "0.2.0-beta1"
     }
 
     buildFeatures {
@@ -57,8 +57,17 @@ kotlin {
 dependencies {
     implementation(project(":core:model"))
     implementation(project(":core:common"))
+    implementation(project(":core:network"))
+    implementation(project(":core:security"))
     implementation(project(":core:designsystem"))
     implementation(project(":database"))
+    implementation(project(":extensions:api"))
+    implementation(project(":extensions:runtime"))
+    implementation(project(":repository"))
+    implementation(project(":downloads"))
+    implementation(project(":reader-pdf"))
+    implementation(project(":reader-comics"))
+    implementation(project(":reader-epub"))
 
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.activity.compose)
@@ -76,6 +85,8 @@ dependencies {
     implementation(libs.androidx.compose.material3)
     implementation(libs.androidx.compose.material.icons.extended)
 
+    implementation(libs.coil.compose)
+    implementation(libs.coil.network.okhttp)
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.kotlinx.serialization.json)
 

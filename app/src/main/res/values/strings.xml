@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Books &amp; Manhwa</string>
-    <string name="phase_badge">Phase 1 · Foundation</string>
+    <string name="phase_badge">Beta · v0.2</string>
 
     <!-- Main Navigation -->
     <string name="nav_home">Home</string>
@@ -51,41 +51,61 @@
     <string name="home_search_hint">Search books, manga, or manhwa…</string>
     <string name="home_section_continue">Continue Reading</string>
     <string name="home_section_recent">Recently Added</string>
-    <string name="home_section_recommended_books">Recommended Books</string>
+    <string name="home_section_recommended_books">Open-Access Books</string>
     <string name="home_section_popular_manhwa">Popular Manhwa</string>
-    <string name="home_section_updated_series">Recently Updated Series</string>
+    <string name="home_section_updated_series">Repositories &amp; Updates</string>
     <string name="home_section_categories">Categories</string>
     <string name="home_empty_continue_title">No reading activity yet</string>
-    <string name="home_empty_continue_msg">Reading progress will appear here once you open a book, EPUB, PDF, or series.</string>
+    <string name="home_empty_continue_msg">Reading progress will appear here once you open a book, EPUB, PDF, or CBZ archive.</string>
     <string name="home_empty_recent_title">Your shelf is empty</string>
-    <string name="home_empty_recent_msg">Items added from local files or authorized extensions will show up here.</string>
-    <string name="home_empty_sources_title">No sources connected</string>
-    <string name="home_empty_sources_msg">No placeholder popularity or fake recommendations are displayed. Connect an authorized repository in Phase 2 to populate discovery feeds.</string>
-    <string name="home_empty_updates_title">No series updates yet</string>
-    <string name="home_empty_updates_msg">Add series from enabled extensions to track newly published chapters.</string>
+    <string name="home_empty_recent_msg">Import local EPUB/PDF/CBZ files or save public-domain books from Discover.</string>
+    <string name="home_open_access_title">Public-domain catalog ready</string>
+    <string name="home_open_access_msg">Search real open-access books from Project Gutenberg (Gutendex) inside Discover—no fake recommendations.</string>
+    <string name="home_empty_updates_title">No external sources added</string>
+    <string name="home_empty_updates_msg">Add verified HTTPS repositories to discover additional manga, manhwa, or book sources.</string>
 
     <!-- Discover Screen -->
     <string name="discover_title">Discover</string>
-    <string name="discover_search_placeholder">Search across enabled sources…</string>
+    <string name="discover_source_note">Live open-access search via Project Gutenberg (Gutendex)</string>
+    <string name="discover_search_placeholder">Search public-domain books…</string>
     <string name="discover_search_action">Search</string>
     <string name="discover_history_title">Search history</string>
-    <string name="discover_no_extensions_title">No compatible extensions enabled</string>
-    <string name="discover_no_extensions_msg">Unified search runs concurrently across enabled, signed extensions. Remote search execution and the legal public-domain sample extension arrive in Phases 2–3.</string>
-    <string name="discover_query_saved">Query saved to local history: “%1$s”</string>
+    <string name="discover_searching">Searching live sources…</string>
+    <string name="discover_results_count">Results (%1$d)</string>
+    <string name="discover_no_results_title">No matching works found</string>
+    <string name="discover_no_results_msg">No results matched “%1$s”. Try another title or author.</string>
+    <string name="discover_ready_title">Ready to search</string>
+    <string name="discover_ready_msg">Type any title or author above to query Project Gutenberg (Gutendex) over HTTPS.</string>
+    <string name="discover_try_sample">Try “adventure”</string>
     <string name="discover_filters_title">Active filters</string>
     <string name="discover_no_sources">No installed sources</string>
     <string name="discover_no_genres">Genres populate from connected sources</string>
+    <string name="format_online_text">Online</string>
+
+    <!-- Details Screen -->
+    <string name="details_title">Details</string>
+    <string name="details_add_to_library">Add to library</string>
+    <string name="details_in_library">In library</string>
+    <string name="details_open_offline">Open offline</string>
+    <string name="details_summary">Summary</string>
+    <string name="details_editions_title">Available editions &amp; formats</string>
+    <string name="details_loading_reader">Fetching readable content…</string>
+    <string name="details_read_online">Read</string>
+    <string name="details_download">Download</string>
+    <string name="details_download_queued">Download queued in WorkManager</string>
 
     <!-- Library Screen -->
     <string name="library_title">Library</string>
+    <string name="library_import_local">Import local EPUB, PDF, or CBZ</string>
     <string name="library_empty_title">Nothing in this view yet</string>
-    <string name="library_empty_msg">Save authorized books, manga, or manhwa to organize them across shelves, favorites, and progress states.</string>
+    <string name="library_empty_msg">Import local EPUB, PDF, or CBZ files or add books from Discover.</string>
     <string name="library_new_collection">New collection</string>
     <string name="library_collection_name_hint">Collection name</string>
     <string name="library_collections_empty_title">No custom collections</string>
     <string name="library_collections_empty_msg">Create collections to group books, manga, and manhwa by mood, topic, or reading list.</string>
     <string name="library_delete_collection_title">Delete collection?</string>
     <string name="library_delete_collection_msg">Remove “%1$s”? Items inside remain in your library.</string>
+    <string name="library_unsupported_file">Supported formats: .epub, .pdf, .cbz, .zip</string>
     <string name="progress_percent">%1$d%% read</string>
 
     <!-- Downloads Screen -->
@@ -98,7 +118,7 @@
     <string name="downloads_storage_app">App offline files: %1$s</string>
     <string name="downloads_storage_free">Available on device: %1$s</string>
     <string name="downloads_empty_title">No downloads in this queue</string>
-    <string name="downloads_empty_msg">Authorized chapters and downloadable books will be managed via WorkManager in Phase 6.</string>
+    <string name="downloads_empty_msg">Queued EPUB/PDF downloads managed by WorkManager appear here for offline reading.</string>
 
     <!-- Settings Screen -->
     <string name="settings_title">Settings</string>
@@ -125,9 +145,9 @@
 
     <string name="settings_group_sources">Repositories &amp; extensions</string>
     <string name="settings_repositories_title">Repository manager</string>
-    <string name="settings_repositories_desc">Manage official and external HTTPS repositories</string>
+    <string name="settings_repositories_desc">Verify official and external HTTPS repositories</string>
     <string name="settings_extensions_title">Extension manager</string>
-    <string name="settings_extensions_desc">Review sandboxed source plugins and permissions</string>
+    <string name="settings_extensions_desc">Manage built-in and sandboxed source plugins</string>
     <string name="settings_auto_update_ext">Auto-update compatible extensions</string>
     <string name="settings_auto_update_ext_desc">Always pauses if an update requests new permissions</string>
 
@@ -144,26 +164,38 @@
 
     <string name="settings_group_about">About</string>
     <string name="settings_about_version">Version %1$s (Build %2$d)</string>
-    <string name="settings_about_desc">Modular Clean Architecture reading platform. Phase 1 implements foundation, Room database, DataStore, theming, navigation, and EN/AR RTL layout. Readers and extension runtime follow in Phases 2–6.</string>
+    <string name="settings_about_desc">Modular Clean Architecture reading platform featuring SSRF-safe HTTPS networking, Ed25519 repository verification, declarative extension runtime, WorkManager offline downloads, and real PDF, EPUB, and CBZ/Manga readers.</string>
 
     <!-- Repositories & Extensions Screens -->
     <string name="repos_title">Repository manager</string>
     <string name="repos_add">Add repository</string>
     <string name="repos_name_hint">Repository name</string>
     <string name="repos_url_hint">Manifest URL (https://…)</string>
-    <string name="repos_warning">External repositories are not vetted by the platform owner. Remote manifest fetching and Ed25519 signature verification will be enabled in Phase 2.</string>
+    <string name="repos_warning">External repositories are not vetted by the platform owner. First-time sync requires verifying the publisher fingerprint before pinning.</string>
     <string name="repos_empty_title">No repositories registered</string>
-    <string name="repos_empty_msg">Add an HTTPS repository entry to prepare its configuration locally. Network sync arrives in Phase 2.</string>
+    <string name="repos_empty_msg">Add an HTTPS repository manifest URL and tap Verify &amp; Sync to check its Ed25519 signature.</string>
     <string name="repos_tier_official">Official</string>
     <string name="repos_tier_external">External</string>
-    <string name="repos_health_unknown">Unverified (Phase 2 sync pending)</string>
+    <string name="repos_health_unknown">Not yet verified</string>
+    <string name="repos_health_healthy">Verified &amp; healthy</string>
+    <string name="repos_health_degraded">Invalid manifest schema</string>
+    <string name="repos_health_unreachable">Unreachable</string>
+    <string name="repos_health_mismatch">Signature mismatch!</string>
+    <string name="repos_health_incompatible">Incompatible app version</string>
+    <string name="repos_verify_sync">Verify &amp; Sync</string>
+    <string name="repos_syncing">Syncing…</string>
+    <string name="repos_tofu_title">Trust external repository key?</string>
+    <string name="repos_tofu_msg">“%1$s” by %2$s (%3$d extensions). Pin this Ed25519 public key for future signature verification?</string>
+    <string name="repos_tofu_trust">Trust &amp; Pin Key</string>
     <string name="repos_delete_title">Remove repository?</string>
     <string name="repos_delete_msg">Remove “%1$s” from local configuration?</string>
 
     <string name="extensions_title">Extension manager</string>
-    <string name="extensions_security_banner">Extensions run inside a restricted sandbox with domain allowlists and signature checks. Arbitrary .dex execution is forbidden.</string>
-    <string name="extensions_empty_title">No extensions installed</string>
-    <string name="extensions_empty_msg">The sandboxed extension runtime and legal public-domain sample extension are scheduled for Phases 2–3.</string>
+    <string name="extensions_security_banner">Extensions run through a declarative capability broker with HTTPS domain allowlists and Ed25519 checks. Arbitrary .dex execution is forbidden.</string>
+    <string name="extension_builtin_badge">Built-in</string>
+    <string name="extension_gutendex_desc">Open-access public-domain books via gutendex.com (EPUB &amp; online text).</string>
+    <string name="extensions_empty_external_title">No external extensions installed</string>
+    <string name="extensions_empty_external_msg">Add and verify an HTTPS repository to discover signed declarative extensions.</string>
     <string name="extension_version_api">v%1$s · API %2$d</string>
 
     <!-- Download Statuses & Units -->
