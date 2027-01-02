@@ -59,7 +59,7 @@ class MyMemoryOnlineTranslator(
         if (trimmed.isEmpty()) return Result.failure(IllegalArgumentException("No text selected"))
         val safeText = trimmed.take(500) // MyMemory anonymous query safe length
         val encQ = URLEncoder.encode(safeText, StandardCharsets.UTF_8.name())
-        val pair = "${sourceLang.lowercase().take(2)}|${targetLang.lowercase().take(2)}"
+        val pair = "${sourceLang.lowercase().take(2)}%7C${targetLang.lowercase().take(2)}"
         val url = "$baseUrl/get?q=$encQ&langpair=$pair"
 
         val res = httpExecutor.execute(
