@@ -264,9 +264,9 @@ fun CatalogBookDetailsScreen(
                             }
                         }
                     } else {
-                        if (!book.previewUrl.isNullOrBlank()) {
+                        book.previewUrl?.let { preview ->
                             Button(
-                                onClick = { openExternalUrl(book.previewUrl!!) },
+                                onClick = { openExternalUrl(preview) },
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Icon(Icons.Rounded.Visibility, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -274,9 +274,9 @@ fun CatalogBookDetailsScreen(
                                 Text(stringResource(R.string.library_open_preview))
                             }
                         }
-                        if (!book.lendingUrl.isNullOrBlank()) {
+                        book.lendingUrl?.let { lending ->
                             OutlinedButton(
-                                onClick = { openExternalUrl(book.lendingUrl!!) },
+                                onClick = { openExternalUrl(lending) },
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Icon(Icons.Rounded.LocalLibrary, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -431,14 +431,16 @@ fun CatalogBookDetailsScreen(
                                         Text(stringResource(R.string.details_download))
                                     }
                                 }
-                                if (!ed.previewUrl.isNullOrBlank()) {
-                                    OutlinedButton(onClick = { openExternalUrl(ed.previewUrl!!) }) {
+                                val preview = ed.previewUrl
+                                val lending = ed.lendingUrl
+                                if (!preview.isNullOrBlank()) {
+                                    OutlinedButton(onClick = { openExternalUrl(preview) }) {
                                         Icon(Icons.AutoMirrored.Rounded.OpenInNew, contentDescription = null, modifier = Modifier.size(16.dp))
                                         Spacer(modifier = Modifier.width(4.dp))
                                         Text(stringResource(R.string.library_open_preview))
                                     }
-                                } else if (!ed.lendingUrl.isNullOrBlank()) {
-                                    OutlinedButton(onClick = { openExternalUrl(ed.lendingUrl!!) }) {
+                                } else if (!lending.isNullOrBlank()) {
+                                    OutlinedButton(onClick = { openExternalUrl(lending) }) {
                                         Text(stringResource(R.string.library_borrow_open_library))
                                     }
                                 }

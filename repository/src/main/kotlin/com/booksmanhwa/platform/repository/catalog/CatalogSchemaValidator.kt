@@ -54,21 +54,11 @@ object CatalogSchemaValidator {
         if (!book.sourceUrl.startsWith("https://", ignoreCase = true)) {
             errors.add("sourceUrl must use HTTPS")
         }
-        if (book.coverUrl != null && !book.coverUrl.startsWith("https://", ignoreCase = true)) {
-            errors.add("coverUrl must use HTTPS")
-        }
-        if (book.downloadUrl != null && !book.downloadUrl.startsWith("https://", ignoreCase = true)) {
-            errors.add("downloadUrl must use HTTPS")
-        }
-        if (book.previewUrl != null && !book.previewUrl.startsWith("https://", ignoreCase = true)) {
-            errors.add("previewUrl must use HTTPS")
-        }
-        if (book.lendingUrl != null && !book.lendingUrl.startsWith("https://", ignoreCase = true)) {
-            errors.add("lendingUrl must use HTTPS")
-        }
-        if (book.sha256 != null && !sha256Regex.matches(book.sha256)) {
-            errors.add("sha256 must be 64 hex characters")
-        }
+        book.coverUrl?.let { if (!it.startsWith("https://", ignoreCase = true)) errors.add("coverUrl must use HTTPS") }
+        book.downloadUrl?.let { if (!it.startsWith("https://", ignoreCase = true)) errors.add("downloadUrl must use HTTPS") }
+        book.previewUrl?.let { if (!it.startsWith("https://", ignoreCase = true)) errors.add("previewUrl must use HTTPS") }
+        book.lendingUrl?.let { if (!it.startsWith("https://", ignoreCase = true)) errors.add("lendingUrl must use HTTPS") }
+        book.sha256?.let { if (!sha256Regex.matches(it)) errors.add("sha256 must be 64 hex characters") }
         when (book.availability) {
             BookAvailability.FULL_READABLE -> {
                 if (book.downloadUrl.isNullOrBlank() && book.editions.none { !it.downloadUrl.isNullOrBlank() || !it.readableUrl.isNullOrBlank() }) {

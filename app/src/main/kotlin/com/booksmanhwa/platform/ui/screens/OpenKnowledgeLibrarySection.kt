@@ -212,10 +212,11 @@ fun OpenKnowledgeLibraryTab(
                 }
             }
             state.errorMessage != null && state.books.isEmpty() -> item {
+                val errMsg = state.errorMessage
                 EmptyStateCard(
                     icon = Icons.Rounded.Search,
                     title = stringResource(R.string.okl_title),
-                    message = state.errorMessage,
+                    message = errMsg.orEmpty(),
                     actionLabel = stringResource(R.string.action_retry),
                     onActionClick = { onSearch(state.lastSubmittedQuery ?: state.query) },
                     modifier = Modifier.padding(horizontal = 20.dp)
