@@ -1,0 +1,9 @@
+{
+  "mode": "ARCHIVE_ORG_BOOKS",
+  "searchUrlTemplate": "https://archive.org/advancedsearch.php?q=mediatype%3Atexts+AND+language%3Aara+AND+licenseurl%3A*publicdomain*+AND+format%3A%22EPUB%22+AND+-collection%3Ainlibrary+AND+-collection%3Aprintdisabled+AND+({query})&fl%5B%5D=identifier&fl%5B%5D=title&fl%5B%5D=creator&fl%5B%5D=description&fl%5B%5D=language&output=json&rows=20&page={page}",
+  "detailsUrlTemplate": "https://archive.org/metadata/{id}",
+  "contentType": "BOOK",
+  "defaultReadingDirection": "RTL",
+  "defaultLanguageTag": "ar",
+  "assetBaseUrl": "https://archive.org"
+}

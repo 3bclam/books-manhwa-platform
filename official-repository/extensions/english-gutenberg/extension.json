@@ -1,0 +1,30 @@
+{
+  "manifestVersion": 1,
+  "id": "org.booksmanhwa.ext.english_gutenberg",
+  "name": "Project Gutenberg (Gutendex)",
+  "description": "English public-domain classic books via the Gutendex API with EPUB downloads, HTML reading, and book covers.",
+  "versionName": "1.0.0",
+  "versionCode": 1,
+  "apiVersion": 1,
+  "minAppVersionCode": 2,
+  "runtimeType": "DECLARATIVE_PIPELINE",
+  "entrypoint": "pipeline.json",
+  "contentKinds": ["BOOK_EPUB", "BOOK_TEXT"],
+  "languages": ["en"],
+  "supportsSearch": true,
+  "supportsCatalogFeeds": false,
+  "supportsLatest": false,
+  "defaultReadingDirection": "LTR",
+  "rateLimit": {
+    "maxRequestsPerMinute": 30,
+    "maxConcurrentRequests": 2
+  },
+  "permissions": {
+    "networkDomains": ["gutendex.com", "gutenberg.org", "*.gutenberg.org"],
+    "capabilities": ["NETWORK_HTTPS", "HTML_PARSE_HOST"]
+  },
+  "author": {
+    "name": "Books & Manhwa Platform",
+    "url": "https://github.com/3bclam/books-manhwa-platform"
+  }
+}

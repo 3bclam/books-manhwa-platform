@@ -198,6 +198,19 @@
     <string name="extensions_empty_external_title">No external extensions installed</string>
     <string name="extensions_empty_external_msg">Add and verify an HTTPS repository to discover signed declarative extensions.</string>
     <string name="extension_version_api">v%1$s · API %2$d</string>
+    <string name="repos_official_card_title">Official Repository</string>
+    <string name="repos_official_card_desc">Add the signed official repository to discover Arabic Books, English Books, and CC-BY 4.0 webcomics from one HTTPS URL.</string>
+    <string name="repos_official_add_sync">Add &amp; Sync Official Repository</string>
+    <string name="ext_cat_arabic_books">Arabic Books</string>
+    <string name="ext_cat_english_books">English Books</string>
+    <string name="ext_cat_manga_manhwa">Manga &amp; Manhwa</string>
+    <string name="ext_source_label">Source: %1$s · Domains: %2$s</string>
+    <string name="ext_status_installed">Installed</string>
+    <string name="ext_status_incompatible">Incompatible (requires API %1$d)</string>
+    <string name="ext_status_perm_review">Update requests new permissions — review before updating</string>
+    <string name="ext_action_install">Install</string>
+    <string name="ext_action_installing">Installing…</string>
+    <string name="ext_action_update">Update</string>
 
     <!-- Download Statuses & Units -->
     <string name="download_status_queued">Queued</string>
