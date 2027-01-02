@@ -862,7 +862,7 @@ class DeclarativePipelineRuntime(
     private fun renderTemplate(template: String, values: Map<String, String>): String {
         var out = template
         values.forEach { (k, v) -> out = out.replace("{$k}", v) }
-        return out
+        return out.replace("|", "%7C")
     }
 
     private fun encodeQueryParam(value: String): String =
